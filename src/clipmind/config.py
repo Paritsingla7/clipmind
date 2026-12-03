@@ -63,6 +63,21 @@ class FeedbackSettings(BaseModel):
     learn_reasons: list[str] = ["", "boring", "needs_context"]
 
 
+class TitleSettings(BaseModel):
+    """YouTube titles for kept clips (see docs/youtube-titles.md)."""
+    enabled: bool = True
+    options: int = 3                          # alternatives generated per clip
+    batch_size: int = 6                       # clips per LLM request
+    hard_max: int = 100                       # YouTube's cap
+    ideal_min: int = 45
+    ideal_max: int = 65                       # roughly what shows before truncation
+    name_within_words: int = 5                # streamer name should appear this early
+    # well-known names for channels whose handle differs from how people search for them
+    aliases: dict[str, str] = {"CarryisLive": "CarryMinati", "CarryMinati": "CarryMinati",
+                               "IShowSpeed": "IShowSpeed", "Speed Does Stuff": "IShowSpeed",
+                               "Techno Gamerz": "Techno Gamerz", "Ujjwal Gamer": "Techno Gamerz"}
+
+
 class RenderSettings(BaseModel):
     width: int = 1080
     height: int = 1920
@@ -106,9 +121,14 @@ class Settings(BaseSettings):
     live_min_signal: float = 5.0              # only spend API calls on peaks at least this strong
     live_max_hours: float = 12.0
     live_max_height: int = 1080
+    live_stall_s: float = 90.0               # no new chunk this long while recording = hung, restart
+    live_max_restarts: int = 20
+    live_catchup: bool = True                 # also clip the part that aired before the job started (DVR)
+    live_catchup_max_hours: float = 6.0       # how far back to go
     detect: DetectSettings = DetectSettings()
     score: ScoreSettings = ScoreSettings()
     feedback: FeedbackSettings = FeedbackSettings()
+    titles: TitleSettings = TitleSettings()
     render: RenderSettings = RenderSettings()
     whisper: WhisperSettings = WhisperSettings()
 

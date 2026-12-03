@@ -312,3 +312,38 @@ def test_api_end_to_end(tmp_path, monkeypatch):
     clips = client.get(f"/api/jobs/{job}/clips").json()
     assert all("review_reason" in c for c in clips)
     app_mod.learner._timer and app_mod.learner._timer.cancel()
+
+
+def test_judge_splits_a_failing_batch(tmp_path, monkeypatch):
+    s = settings(tmp_path)
+    judge = MistralJudge(s)
+    sizes = []
+
+    def flaky(payload):
+        items = json.loads(payload["messages"][1]["content"].split("Clips:\n", 1)[1])
+        sizes.append(len(items))
+        if len(items) > 2:
+            return {"choices": [{"message": {"content": '{"clips": [{"id": 0, "score": 8,'}}]}  # truncated
+        return {"choices": [{"message": {"content": json.dumps(
+            {"clips": [{"id": i, "score": 7, "title": "t", "reason": "r", "tags": []} for i in range(len(items))]})}}]}
+
+    monkeypatch.setattr(judge, "_post", flaky)
+    cs = [cand(6, None) for _ in range(8)]
+    judge.score_batch(cs, "Ch", "Title")
+    assert all(c.llm_score == 7 for c in cs)
+    assert sizes == [8, 4, 2, 2, 4, 2, 2]
+
+
+def test_judge_gives_up_cleanly(tmp_path, monkeypatch):
+    s = settings(tmp_path)
+    judge = MistralJudge(s)
+    calls = []
+
+    def dead(payload):
+        calls.append(1)
+        raise TimeoutError("read timed out")
+
+    monkeypatch.setattr(judge, "_post", dead)
+    cs = [cand(6, None) for _ in range(3)]
+    judge.score_batch(cs, "Ch", "Title")
+    assert all(c.llm_score is None for c in cs) and len(calls) <= 12

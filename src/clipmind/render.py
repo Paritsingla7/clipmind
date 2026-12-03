@@ -12,6 +12,18 @@ def _esc(p: Path) -> str:
     return str(p).replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'")
 
 
+def _cam_fit(cam: Box, W: int, H: int) -> str:
+    """Scale the webcam to cover the W x H slot and crop it so the face stays in view (upper-middle)."""
+    k = max(W / cam.w, H / cam.h)
+    sw, sh = int(round(cam.w * k / 2) * 2), int(round(cam.h * k / 2) * 2)
+    if cam.face_cx is None or cam.face_cy is None:
+        x, y = (sw - W) // 2, (sh - H) // 2
+    else:
+        x = int(min(max(cam.face_cx * k - W / 2, 0), max(0, sw - W)))
+        y = int(min(max(cam.face_cy * k - H * 0.42, 0), max(0, sh - H)))
+    return f"scale={max(sw, W)}:{max(sh, H)},crop={W}:{H}:{x}:{y}"
+
+
 def build_filter(src_w: int, src_h: int, cam: Box | None, cfg: RenderSettings,
                  ass: Path | None) -> str:
     W, H = cfg.width, cfg.height
@@ -22,8 +34,7 @@ def build_filter(src_w: int, src_h: int, cam: Box | None, cfg: RenderSettings,
         parts = [
             "[0:v]split=2[g][c]",
             f"[g]scale={W}:{top_h}:force_original_aspect_ratio=increase,crop={W}:{top_h}[top]",
-            f"[c]crop={cam.as_filter()},scale={W}:{bot_h}:force_original_aspect_ratio=increase,"
-            f"crop={W}:{bot_h}[bot]",
+            f"[c]crop={cam.as_filter()},{_cam_fit(cam, W, bot_h)}[bot]",
             "[top][bot]vstack=inputs=2[v]",
         ]
     else:

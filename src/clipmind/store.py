@@ -86,11 +86,12 @@ class Store:
             "decision,review,title,reason,tags,language,transcript,clip_path,data) "
             "VALUES(?,?,?,?,?,?,?,?,?,COALESCE((SELECT review FROM clips WHERE id=?),'pending'),?,?,?,?,?,?,?)",
             (cid, job_id, c["peak_s"], c["start_s"], c["end_s"], c["signal_score"], c.get("llm_score"),
-             c.get("final_score"), c["decision"], cid, c.get("llm_title"), c.get("llm_reason"),
+             c.get("final_score"), c["decision"], cid, c.get("yt_title") or c.get("llm_title"), c.get("llm_reason"),
              json.dumps(c.get("llm_tags") or []), c.get("language"), c.get("transcript"),
              c.get("clip_path"), json.dumps({"reasons": c.get("reasons"), "components": c.get("components"),
                         "words": c.get("words") or [], "explore": bool(c.get("explore")),
-                        "scorer_version": int(c.get("scorer_version") or 0), "fewshot": bool(c.get("fewshot"))},
+                        "scorer_version": int(c.get("scorer_version") or 0), "fewshot": bool(c.get("fewshot")),
+                        "hook": c.get("llm_title"), "title_options": c.get("title_options") or []},
                        ensure_ascii=False)))
         return cid
 
@@ -129,6 +130,22 @@ class Store:
         if clip_id:
             return self._all("SELECT * FROM feedback WHERE clip_id=? ORDER BY id", (clip_id,))
         return self._all("SELECT * FROM feedback ORDER BY id")
+
+    def set_clip_title(self, clip_id: str, title: str, options: list[str] | None = None,
+                       hook: str | None = None) -> None:
+        """Set the YouTube title; `options`/`hook` (when given) are stored alongside in the clip's data."""
+        with self._lock:
+            row = self._db.execute("SELECT title, data FROM clips WHERE id=?", (clip_id,)).fetchone()
+            if not row:
+                return
+            data = json.loads(row["data"] or "{}")
+            if not data.get("hook"):
+                data["hook"] = hook or row["title"]  # the judge's phrase survives as the hook
+            if options is not None:
+                data["title_options"] = options
+            self._db.execute("UPDATE clips SET title=?, data=? WHERE id=?",
+                             (title, json.dumps(data, ensure_ascii=False), clip_id))
+            self._db.commit()
 
     def set_clip_score(self, clip_id: str, final_score: float, decision: str, scorer_version: int) -> None:
         with self._lock:

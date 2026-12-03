@@ -90,8 +90,8 @@ def stop_job(jid: str) -> dict:
 @app.post("/api/jobs/{jid}/rerender")
 def rerender(jid: str, only_missing: bool = False) -> dict:
     job = store.get_job(jid)
-    if not job or job["mode"] != "vod":
-        raise HTTPException(400, "re-render works for finished-stream jobs")
+    if not job:
+        raise HTTPException(404)
     try:
         manager.rerender(jid, only_missing)
     except RuntimeError as e:
@@ -127,14 +127,25 @@ def review(cid: str, body: Review) -> dict:
         raise HTTPException(404)
     store.set_review(cid, body.review, body.reason if body.review == "rejected" else "")
     learner.notify()
-    # approved clips are copied (with their metadata) to one folder: the hand-off to the upload side
+    _export(cid)
+    return {"ok": True}
+
+
+def _export(cid: str) -> None:
+    """Approved clips are copied (with their metadata) to one folder: the hand-off to the upload side."""
+    c = store.get_clip(cid)
+    if not c:
+        return
     out = settings.data_dir / "approved"
     out.mkdir(exist_ok=True)
     stem = f"{c['job_id']}_{cid}"
-    if body.review == "approved" and c["clip_path"] and Path(c["clip_path"]).exists():
-        shutil.copy2(c["clip_path"], out / f"{stem}.mp4")
+    if c["review"] == "approved" and c["clip_path"] and Path(c["clip_path"]).exists():
+        if not (out / f"{stem}.mp4").exists():
+            shutil.copy2(c["clip_path"], out / f"{stem}.mp4")
         job = store.get_job(c["job_id"]) or {}
-        meta = {"title": c["title"], "tags": json.loads(c["tags"] or "[]"), "score": c["final_score"],
+        data = json.loads(c["data"] or "{}")
+        meta = {"title": c["title"], "hook": data.get("hook"), "title_options": data.get("title_options") or [],
+                "tags": json.loads(c["tags"] or "[]"), "score": c["final_score"],
                 "reason": c["reason"], "language": c["language"], "source_url": job.get("url"),
                 "source_title": job.get("title"), "channel": job.get("channel"),
                 "source_start_s": c["start_s"], "source_end_s": c["end_s"], "transcript": c["transcript"]}
@@ -142,6 +153,33 @@ def review(cid: str, body: Review) -> dict:
     else:
         (out / f"{stem}.mp4").unlink(missing_ok=True)
         (out / f"{stem}.json").unlink(missing_ok=True)
+
+
+class Title(BaseModel):
+    title: str
+
+
+@app.post("/api/clips/{cid}/title")
+def set_title(cid: str, body: Title) -> dict:
+    from .titles import sanitize
+    t = sanitize(body.title)
+    if not t or len(t) > settings.titles.hard_max:
+        raise HTTPException(400, f"title must be 1-{settings.titles.hard_max} characters")
+    if not store.get_clip(cid):
+        raise HTTPException(404)
+    store.set_clip_title(cid, t)
+    _export(cid)  # keep the hand-off JSON in step if the clip is already approved
+    return {"title": t}
+
+
+@app.post("/api/jobs/{jid}/retitle")
+def retitle(jid: str) -> dict:
+    if not store.get_job(jid):
+        raise HTTPException(404)
+    try:
+        manager.retitle(jid)
+    except RuntimeError as e:
+        raise HTTPException(409, str(e))
     return {"ok": True}
 
 

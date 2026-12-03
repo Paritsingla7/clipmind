@@ -66,6 +66,16 @@ class MistralJudge:
             return r.json()
         raise RuntimeError("Mistral rate limit not clearing after retries")
 
+    def chat_json(self, system: str, user: str, max_tokens: int = 1500, temperature: float = 0.4) -> dict:
+        """One JSON-mode request through the shared rate limiter. Raises on failure; callers decide the fallback."""
+        if not self.enabled:
+            raise RuntimeError("no Mistral key")
+        payload = {"model": self.s.score.llm_model, "temperature": temperature, "max_tokens": max_tokens,
+                   "response_format": {"type": "json_object"},
+                   "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
+        text = self._post(payload)["choices"][0]["message"]["content"]
+        return json.loads(re.sub(r"^```(?:json)?|```$", "", text.strip(), flags=re.M).strip())
+
     def romanize_words(self, words: list[str]) -> dict[str, str]:
         """Devanagari -> casual Roman Hinglish spelling, as used in YouTube comments."""
         prompt = ("Transliterate each Hindi word into casual Roman-script Hinglish as Indian YouTubers write it "
@@ -86,7 +96,7 @@ class MistralJudge:
             return {}
 
     def score_batch(self, cands: list[Candidate], channel: str, title: str,
-                    examples: list[dict] | None = None) -> None:
+                    examples: list[dict] | None = None, _depth: int = 0) -> None:
         """Fill llm_* fields in place. On any failure the candidates keep llm_score=None.
 
         `examples` are the reviewer's past verdicts (feedback.Learner.examples); without them the request is
@@ -116,7 +126,17 @@ class MistralJudge:
             text = re.sub(r"^```(?:json)?|```$", "", text.strip(), flags=re.M).strip()
             parsed = json.loads(text)
         except Exception as e:
-            log.warning("LLM scoring failed for a batch: %s", e)
+            # broken/truncated JSON or a timeout: smaller requests usually succeed, so split and retry
+            if _depth < 3 and len(cands) > 1:
+                log.warning("LLM scoring failed for a batch of %d (%s); retrying in halves", len(cands), e)
+                half = (len(cands) + 1) // 2
+                self.score_batch(cands[:half], channel, title, examples, _depth + 1)
+                self.score_batch(cands[half:], channel, title, examples, _depth + 1)
+            elif _depth < 2:
+                log.warning("LLM scoring failed for one clip (%s); retrying once", e)
+                self.score_batch(cands, channel, title, examples, 2)
+            else:
+                log.warning("LLM scoring failed, %d clip(s) keep no AI verdict: %s", len(cands), e)
             return
         for row in parsed.get("clips", []):
             try:
