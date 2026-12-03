@@ -216,6 +216,11 @@ class Learner:
         self._model: Model | None = None
         self.last_result: dict[str, Any] = {}
 
+    def reconfigure(self, s: Settings) -> None:
+        """New settings from the Settings page: the rule (and so the prior) may have changed."""
+        with self._lock:
+            self.s, self._model = s, None
+
     # ---- scoring
     def model(self) -> Model:
         """Active learned model, or the plain rule. Never raises."""

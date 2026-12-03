@@ -14,7 +14,6 @@ log = logging.getLogger(__name__)
 SR = 16000
 
 # Nudges Whisper to write Hindi in Roman script (Hinglish) instead of Devanagari.
-HINGLISH_PROMPT = "Yaar ye kya hai bhai, are bhai ye toh next level hai, chalo dekhte hain kya hota hai."
 
 _lock = threading.Lock()
 _model = None
@@ -69,7 +68,7 @@ def transcribe_candidate(cand: Candidate, pcm: np.ndarray, cfg: WhisperSettings,
         seg, language=lang, beam_size=cfg.beam_size, word_timestamps=True,
         vad_filter=True, condition_on_previous_text=False, temperature=0.0,
         no_repeat_ngram_size=3,
-        initial_prompt=HINGLISH_PROMPT if lang == "hi" else None)
+        initial_prompt=(cfg.hinglish_prompt or None) if lang == "hi" else None)
     words: list[Word] = []
     for s in segments:
         for w in (s.words or []):

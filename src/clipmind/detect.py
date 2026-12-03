@@ -61,7 +61,7 @@ def build_timeline(total_s: int, cfg: DetectSettings, audio_db: np.ndarray | Non
 
 
 def pick_candidates(tl: dict[str, np.ndarray], cfg: DetectSettings, total_s: int,
-                    min_fused: float = 0.9) -> list[Candidate]:
+                    min_fused: float | None = None) -> list[Candidate]:
     """Greedy non-maximum suppression over the fused timeline."""
     fused = tl["fused"].copy()
     ceiling = cfg.w_audio * 2 + cfg.w_chat * 2 + cfg.w_heatmap * 1.5
@@ -69,7 +69,7 @@ def pick_candidates(tl: dict[str, np.ndarray], cfg: DetectSettings, total_s: int
     while len(cands) < cfg.max_candidates:
         p = int(np.argmax(fused))
         v = float(fused[p])
-        if v < min_fused:
+        if v < (cfg.min_strength if min_fused is None else min_fused):
             break
         start = max(0.0, p - cfg.pre_s)
         end = min(float(total_s), p + cfg.post_s)

@@ -291,7 +291,7 @@ def test_api_end_to_end(tmp_path, monkeypatch):
     ids = []
     for _ in range(80):
         chat = rng.choice([0.0, 0.0, 1.6, 1.9])
-        c = score.finalize(cand(rng.uniform(4, 8), rng.uniform(4, 9), chat=chat), app_mod.settings.score)
+        c = score.finalize(cand(rng.uniform(4, 8), rng.uniform(4, 9), chat=chat), app_mod.cfg().score)
         cid = store.save_clip(job, c.to_dict())
         ids.append((cid, "approved" if rng.random() < (0.85 if chat > 1 else 0.15) else "rejected"))
     assert client.post(f"/api/clips/{ids[0][0]}/review", json={"review": "rejected", "reason": "nope"}).status_code == 400

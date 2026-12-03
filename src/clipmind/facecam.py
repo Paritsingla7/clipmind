@@ -15,7 +15,7 @@ import numpy as np
 
 
 # webcam faces measured on real streams: 3.8-8.4% of the frame width; a "starting soon" portrait: 24%
-MAX_FACE_FRAC = 0.15
+MAX_FACE_FRAC = 0.15  # default for settings.facecam.max_face_frac
 
 
 @dataclass
@@ -103,7 +103,8 @@ def _face_cluster(frames: list[np.ndarray]) -> list[tuple[float, float, float, f
     return _cluster(hits, tol=fw * 0.04)
 
 
-def detect_facecam(video: Path, min_hits_ratio: float = 0.5) -> tuple[Box | None, tuple[int, int]]:
+def detect_facecam(video: Path, min_hits_ratio: float = 0.5,
+                   max_face_frac: float = MAX_FACE_FRAC) -> tuple[Box | None, tuple[int, int]]:
     """Return (webcam box in source pixels or None, (src_w, src_h)).
 
     Clear evidence (a face in the same spot in >= half of 12 frames) is accepted at once. Weak but consistent
@@ -126,7 +127,7 @@ def detect_facecam(video: Path, min_hits_ratio: float = 0.5) -> tuple[Box | None
         if len(grp) < max(5, 0.25 * len(frames)):
             return None, (sw, sh)
     fx, fy, fwid, fhei = np.median(np.array(grp), axis=0)
-    if fwid > MAX_FACE_FRAC * fw:
+    if fwid > max_face_frac * fw:
         return None, (sw, sh)  # a huge still face is artwork or a cutscene, not a webcam overlay
     cx, cy = fx + fwid / 2, fy + fhei / 2
     if 0.3 * fw < cx < 0.7 * fw and 0.3 * fh < cy < 0.7 * fh:

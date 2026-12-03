@@ -20,7 +20,7 @@ from .dvr import LiveDvr
 from .livechat import LiveChatReader
 from .llm import MistralJudge
 from .models import Candidate, SourceInfo
-from .pipeline import CAM_TRIES, render_one, safe_facecam, understand
+from .pipeline import render_one, safe_facecam, understand
 from .signals import audio as sig_audio
 from .store import Store
 
@@ -53,14 +53,14 @@ class Recorder:
         offset = 0.0 if self.wall0 is None else time.time() - self.wall0
         self.parts.append((lst, prefix, offset))
         ytdlp = str(Path(sys.executable).with_name("yt-dlp"))
-        h = self.s.live_max_height
+        h = self.s.downloads.max_height
         cmd = [ytdlp, "-q", "--no-warnings", "--js-runtimes", "node", "--remote-components", "ejs:github",
                "-f", f"best[height<={h}]/bestvideo[height<={h}]+bestaudio/best", "--hls-use-mpegts",
                "-o", "-", self.url]
         self.ytdlp = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         self.ffmpeg = subprocess.Popen(
             ["ffmpeg", "-v", "error", "-i", "pipe:0", "-map", "0:v:0?", "-map", "0:a:0?", "-c", "copy",
-             "-f", "segment", "-segment_time", str(self.s.live_segment_s), "-segment_list", str(lst),
+             "-f", "segment", "-segment_time", str(self.s.live.segment_s), "-segment_list", str(lst),
              "-segment_list_type", "csv", "-reset_timestamps", "1", str(self.seg_dir / f"{prefix}%06d.ts")],
             stdin=self.ytdlp.stdout, stderr=subprocess.DEVNULL)
         if self.ytdlp.stdout:
@@ -136,10 +136,10 @@ def _catch_up(job_id: str, info: SourceInfo, s: Settings, store: Store, stop: th
     work = job_dir / "catchup"
     try:
         state["msg"] = "catch-up: opening the aired part"
-        dvr = LiveDvr(info.url, s.live_max_height)
+        dvr = LiveDvr(info.url, s.downloads.max_height, workers=s.live.dvr_workers)
         _, head_s = dvr.head()
         end = state.get("rec_offset") or head_s
-        start = max(0.0, end - s.live_catchup_max_hours * 3600)
+        start = max(0.0, end - s.live.catchup_max_hours * 3600)
         if end - start < s.detect.warmup_s + 120:
             state["msg"] = "catch-up: stream only just started, nothing aired before"
             return
@@ -173,9 +173,9 @@ def _catch_up(job_id: str, info: SourceInfo, s: Settings, store: Store, stop: th
             state["msg"] = f"catch-up: rendering {n + 1}/{len(to_render)}"
             try:
                 src, src_off = dvr.section(c.start_s - 2, c.end_s + 2, work / f"src_{int(c.peak_s)}.mp4")
-                if cam is None or (cam[0] is None and cam_tries < CAM_TRIES):
+                if cam is None or (cam[0] is None and cam_tries < s.facecam.tries):
                     cam_tries += 1
-                    cam = safe_facecam(src)
+                    cam = safe_facecam(src, s)
                 render_one(c, src, src_off, cam[0], cam[1], clips_dir, s)
                 src.unlink(missing_ok=True)
                 store.save_clip(job_id, {**c.to_dict(), "id": ids[id(c)]})
@@ -229,7 +229,7 @@ def run_live_job(job_id: str, url: str, s: Settings, store: Store, stop: threadi
         used_titles: list[str] = []
         catch: dict = {"msg": ""}
         catch_thread: threading.Thread | None = None
-        if s.live_catchup:
+        if s.live.catchup:
             if info.started_at:  # stream time at which our recording begins
                 catch["rec_offset"] = max(0.0, time.time() - info.started_at)
             catch_thread = threading.Thread(
@@ -273,7 +273,7 @@ def run_live_job(job_id: str, url: str, s: Settings, store: Store, stop: threadi
                         continue
                     if any(abs(c.peak_s - p) < s.detect.min_gap_s for p in processed):
                         continue
-                    if c.signal_score < s.live_min_signal:
+                    if c.signal_score < s.live.min_signal:
                         continue
                     fresh.append(c)
                     processed.append(c.peak_s)
@@ -301,7 +301,7 @@ def run_live_job(job_id: str, url: str, s: Settings, store: Store, stop: threadi
                         try:
                             src = _concat(need, job_dir / f"src_{int(c.peak_s)}.ts")
                             if cam_info is None or cam_info[0] is None:
-                                cam_info = safe_facecam(src)
+                                cam_info = safe_facecam(src, s)
                             render_one(c, src, need[0][1], cam_info[0], cam_info[1], clips_dir, s)
                             src.unlink(missing_ok=True)
                             kept += c.decision == "keep"
@@ -310,7 +310,7 @@ def run_live_job(job_id: str, url: str, s: Settings, store: Store, stop: threadi
                             log.warning("live render failed at %ss: %s", int(c.peak_s), e)
 
             # 4) rolling buffer: drop chunks older than the buffer
-            horizon = total_s - s.live_buffer_min * 60
+            horizon = total_s - s.live.buffer_min * 60
             for p, a, b in segs:
                 if b < horizon and p.exists():
                     p.unlink(missing_ok=True)
@@ -320,12 +320,12 @@ def run_live_job(job_id: str, url: str, s: Settings, store: Store, stop: threadi
                 message=(f"live: {total_s // 60} min recorded, chat msgs {chat_reader.count}, "
                          f"{total} moments judged, {kept} clips kept" + (f" · {catch['msg']}" if catch["msg"] else "")))
 
-            if rec.stalled(s.live_stall_s) and rec.restarts < s.live_max_restarts:
-                log.warning("live recorder stalled for %ss, restarting it", int(s.live_stall_s))
+            if rec.stalled(s.live.stall_s) and rec.restarts < s.live.max_restarts:
+                log.warning("live recorder stalled for %ss, restarting it", int(s.live.stall_s))
                 rec.restart()
             elif not rec.alive() and ended_at is None:
                 still_live = False
-                if rec.restarts < s.live_max_restarts:
+                if rec.restarts < s.live.max_restarts:
                     try:
                         still_live = sources.probe(url).is_live
                     except Exception as e:
@@ -335,11 +335,11 @@ def run_live_job(job_id: str, url: str, s: Settings, store: Store, stop: threadi
                     rec.restart()
                 else:
                     ended_at = time.time()
-            if ended_at is not None and time.time() - ended_at > s.live_poll_s * 2:  # one more pass after the end
+            if ended_at is not None and time.time() - ended_at > s.live.poll_s * 2:  # one more pass after the end
                 break
-            if time.time() - t_start > s.live_max_hours * 3600:
+            if time.time() - t_start > s.live.max_hours * 3600:
                 break
-            stop.wait(s.live_poll_s)
+            stop.wait(s.live.poll_s)
 
         if catch_thread and catch_thread.is_alive() and not stop.is_set():
             store.update_job(job_id, message=f"stream over, finishing the earlier part · {catch['msg']}")

@@ -13,30 +13,14 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
-from .config import Settings, TitleSettings
+from .config import Settings, TitleSettings, fill
 from .llm import MistralJudge
 from .models import Candidate, SourceInfo
 
 log = logging.getLogger(__name__)
 
-SYSTEM = """You write YouTube video titles for short clips cut from a streamer's live stream.
-A title is NOT a reel caption or a hook phrase. It must make sense to a stranger scrolling YouTube search or the feed:
- - Start with the streamer's well-known name (given), then what happens. Mention the game when it fits naturally.
- - Say concretely what happens in THIS clip, using the transcript and signals. Never claim something the clip does not show.
- - {ideal_min}-{ideal_max} characters is ideal; never more than {hard_max}.
- - Language: {language_rule}
- - The transcript comes from speech recognition over loud game audio and is often garbled. Quote a line ONLY if it
-   is clearly real, sensible speech; otherwise describe what happens instead. Never build a title on a word that
-   looks misheard.
- - Things that happen in the game are in the game: say "in GTA 6", never imply the streamer did it in real life.
-   No sexual words, drug words or swearing in titles (they limit ads and reach), even if the stream has them.
- - Do not call a clip "viral" or "epic"; show why it is worth watching instead.
- - Vary the sentence structure across clips of the same stream; do not reuse one template for every title.
- - Title case or sentence case. At most one word in ALL CAPS. No hashtags, at most one emoji (prefer none).
- - Give {n} different options per clip: (1) searchable and descriptive, (2) curiosity without lying,
-   (3) built around the most quotable line from the transcript.
-Also return the game or topic of the stream in its short common form (e.g. "GTA 6", "Minecraft", "Just Chatting").
-Return ONLY JSON: {{"game": <string>, "clips": [{{"id": <int>, "titles": [<string>, ...]}}]}}"""
+REPLY_FORMAT = """Also return the game or topic of the stream in its short common form (e.g. "GTA 6", "Minecraft", "Just Chatting").
+Return ONLY JSON: {"game": <string>, "clips": [{"id": <int>, "titles": [<string>, ...]}]}"""
 
 HINGLISH_RULE = ("this streamer speaks Hindi/Hinglish, so write natural Hinglish in Roman script the way Indian YouTube "
                  "titles are written (e.g. 'CarryMinati Ka GTA 6 Mein Sabse Funny Moment'), never Devanagari.")
@@ -192,8 +176,8 @@ def _refine(cands: list[Candidate], info: SourceInfo, judge: MistralJudge | None
         return 0
     name = streamer_name(info.channel, cfg)
     lang = (info.language or next((c.language for c in cands if c.language), None) or "")[:2]
-    system = SYSTEM.format(ideal_min=cfg.ideal_min, ideal_max=cfg.ideal_max, hard_max=cfg.hard_max, n=cfg.options,
-                           language_rule=HINGLISH_RULE if lang == "hi" else ENGLISH_RULE)
+    system = fill(cfg.guidance, ideal_min=cfg.ideal_min, ideal_max=cfg.ideal_max, hard_max=cfg.hard_max, n=cfg.options,
+                  language_rule=HINGLISH_RULE if lang == "hi" else ENGLISH_RULE) + "\n" + REPLY_FORMAT
     ctx = Context(names=[n for n in {name, info.channel or ""} if n], language=lang, taken=list(taken or []))
     done = 0
     for i in range(0, len(cands), cfg.batch_size):

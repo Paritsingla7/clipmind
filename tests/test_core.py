@@ -1,7 +1,7 @@
 import numpy as np
 
 from clipmind import captions, detect, romanize, score
-from clipmind.config import DetectSettings, ScoreSettings
+from clipmind.config import CaptionSettings, DetectSettings, ScoreSettings
 from clipmind.models import Candidate, Word
 from clipmind.store import Store
 
@@ -32,7 +32,7 @@ def test_warmup_is_ignored():
 
 def test_captions_ass_timing_relative_to_clip():
     words = [Word(100.0, 100.4, "kya"), Word(100.4, 100.8, "baat"), Word(100.8, 101.2, "hai")]
-    ass = captions.build_ass(words, 99.0, 1080, 1920, "DejaVu Sans", 70, 600)
+    ass = captions.build_ass(words, 99.0, 1080, 1920, CaptionSettings())
     assert "Dialogue: 0,0:00:01.00" in ass and "KYA" in ass and "PlayResY: 1920" in ass
 
 

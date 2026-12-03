@@ -41,7 +41,7 @@ For finished streams, only the audio and chat are downloaded for analysis. Full-
 Live mode records the stream in 10-second chunks and keeps only the last 20 minutes on disk. It reads live chat and runs detection every 15 s, so clips appear while the stream is still going.
 If the recording hangs (no new chunk for 90 s) or exits while the stream is still live, the recorder restarts itself and the session keeps one timeline.
 
-**Catch-up for live streams.** If the stream was already running when you started the job, the part that already aired is clipped too: up to 6 hours back (`CLIPMIND_LIVE_CATCHUP_MAX_HOURS`). It reads YouTube's DVR fragment by fragment (`dvr.py`), runs alongside the live recording, and stops where the recording begins, so nothing is clipped twice. Those clips are marked "aired before recording (DVR)". All live clip times are stream time.
+**Catch-up for live streams.** If the stream was already running when you started the job, the part that already aired is clipped too: up to 6 hours back (**Settings → Live streams → How far back**). It reads YouTube's DVR fragment by fragment (`dvr.py`), runs alongside the live recording, and stops where the recording begins, so nothing is clipped twice. Those clips are marked "aired before recording (DVR)". All live clip times are stream time.
 
 ## YouTube titles
 
@@ -72,16 +72,30 @@ Details: `docs/feedback-loop.md`.
 
 Clicking **Approve** copies the clip and a JSON file into `data/approved/`. The JSON holds the title, the hook, the alternative titles, the tags, score, transcript and source link. If you later switch the title, the JSON is updated too. Uploading is out of scope here: that folder is the hand-off to the upload side.
 
-## Tuning
+## Settings
 
-Every number above is a setting in `src/clipmind/config.py`. You can override any of them through the environment, using `__` for nested settings. For example:
-- `CLIPMIND_SCORE__THRESHOLD=7`
-- `CLIPMIND_DETECT__PRE_S=35`
-- `CLIPMIND_TRANSCRIBER=whisper`
+Everything a user would change is on the **Settings** page (link in the header, or `/settings`):
+- clip length and threshold;
+- caption style;
+- facecam layout and quality;
+- title rules and streamer names;
+- detection sensitivity;
+- learning from reviews;
+- live recording;
+- API keys, with a **Test** button;
+- the AI's judging and title guidelines.
+
+Basic settings are shown by default; tick **Show advanced settings** for the rest, or search.
+
+- **Saving** checks the whole set first (ranges, weights that must add up to 1, title lengths, Shorts length). A bad value is marked in red and nothing is saved.
+- **When changes apply:** new jobs use the saved settings, and jobs already running keep the ones they started with. Only the listen address and port need a restart; the page says so.
+- **Where things are stored:** saved values go to `data/settings.json`, holding only what you changed; the previous version is kept as `settings.json.bak`. API keys go to your `.env` file (mode 600) and are never shown again. If the file is broken, the app still starts on defaults and says which values it skipped.
+- **Environment:** every setting can also be set through the environment, using `__` for nested settings, for example `CLIPMIND_SCORE__THRESHOLD=7` or `CLIPMIND_LIVE__CATCHUP=false`. The page marks those values **env**, and a value saved on the page wins.
+- **Adding a setting:** add one annotated field to `src/clipmind/config.py` and it appears on the page, validated. A test fails if it has no label, help text or group. Design: `docs/settings.md`.
 
 ## If YouTube says "confirm you're not a bot"
 
-Many clip downloads in a row can trigger YouTube's bot check. The app pauses between clips and waits it out (1, 3, then 7 minutes). Any clips still missing can be fixed with the **Render missing** button. If the check keeps happening, set `CLIPMIND_YTDLP_COOKIES_FROM_BROWSER=chromium` to download with your logged-in browser session. This is off by default because it uses your Google account.
+Many clip downloads in a row can trigger YouTube's bot check. The app pauses between clips and waits it out (1, 3, then 7 minutes). Any clips still missing can be fixed with the **Render missing** button. If the check keeps happening, set **Settings → Downloads → Use browser cookies** to download with your logged-in browser session. This is off by default because it uses your Google account.
 
 ## Free-tier limits this is built around
 

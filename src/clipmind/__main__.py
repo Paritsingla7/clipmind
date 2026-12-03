@@ -22,7 +22,7 @@ def main() -> None:
     if a.cmd == "serve":
         import uvicorn
         from .config import get_settings
-        s = get_settings()
+        s = get_settings()  # includes host/port saved on the Settings page
         uvicorn.run("clipmind.app:app", host=a.host or s.host, port=a.port or s.port, log_level="info")
     else:
         from .app import manager, store

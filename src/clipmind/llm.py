@@ -9,22 +9,12 @@ import time
 
 import httpx
 
-from .config import Settings
+from .config import Settings, fill
 from .models import Candidate
 
 log = logging.getLogger(__name__)
 
-RUBRIC = """You judge moments cut from a gaming/entertainment live stream for YouTube Shorts.
-Score each clip 0-10 on how likely a stranger would watch it to the end and share it:
- - 9-10: unmistakable viral moment (huge reaction, clear funny/shocking/skillful event, self-contained)
- - 7-8: strong, entertaining, easy to follow without context
- - 5-6: okay but needs context or has a slow start
- - 0-4: dead air, setup only, chatter, menu/loading, or cut mid-sentence
-Judge the TRANSCRIPT plus the detector signals. The clip starts ~28 s before the peak, so a good clip has a
-quick setup and a payoff at the end. Penalise rambling, silence, and moments that only make sense with context.
-Write the title in the SAME language/style as the streamer: English for English streams;
-Hinglish in Roman script (e.g. "Bhai ye kya ho gaya") for Hindi/Hinglish streams. Max 70 characters, no quotes.
-Return ONLY JSON: {"clips":[{"id":<int>,"score":<number>,"title":<string>,"reason":<short string>,"tags":[<up to 4 hashtags without #>]}]}"""
+REPLY_FORMAT = """Return ONLY JSON: {"clips":[{"id":<int>,"score":<number>,"title":<string>,"reason":<short string>,"tags":[<up to 4 hashtags without #>]}]}"""
 
 
 class RateLimiter:
@@ -45,13 +35,23 @@ class RateLimiter:
 _LIMITERS: dict[str, RateLimiter] = {}
 
 
+def limiter_for(s: Settings) -> RateLimiter:
+    """The shared limiter for this API key, at the currently configured rate."""
+    lim = _LIMITERS.setdefault(s.mistral_api_key[-6:], RateLimiter(s.score.llm_requests_per_minute))
+    lim.interval = 60.0 / max(1, s.score.llm_requests_per_minute)
+    return lim
+
+
 class MistralJudge:
     def __init__(self, settings: Settings):
         self.s = settings
         # one limiter per API key, shared by every job (the free tier limit is per key)
-        self.limiter = _LIMITERS.setdefault(settings.mistral_api_key[-6:],
-                                            RateLimiter(settings.score.llm_requests_per_minute))
+        self.limiter = limiter_for(settings)
         self.enabled = bool(settings.mistral_api_key)
+
+    def rubric(self) -> str:
+        """The user-editable judging guidelines plus the reply format the parser relies on."""
+        return fill(self.s.score.judge_guidance, pre_s=round(self.s.detect.pre_s)) + "\n" + REPLY_FORMAT
 
     def _post(self, payload: dict) -> dict:
         headers = {"Authorization": f"Bearer {self.s.mistral_api_key}"}
@@ -119,7 +119,7 @@ class MistralJudge:
                 examples = None
         payload = {"model": self.s.score.llm_model, "temperature": 0.2, "max_tokens": 1400,
                    "response_format": {"type": "json_object"},
-                   "messages": [{"role": "system", "content": RUBRIC}, {"role": "user", "content": user}]}
+                   "messages": [{"role": "system", "content": self.rubric()}, {"role": "user", "content": user}]}
         try:
             data = self._post(payload)
             text = data["choices"][0]["message"]["content"]
