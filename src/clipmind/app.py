@@ -5,29 +5,49 @@ import json
 import logging
 import shutil
 from pathlib import Path
+from typing import Any
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel
 
-from . import feedback
-from .config import get_settings
+from fastapi.staticfiles import StaticFiles
+
+from . import feedback, llm, sources
+from .config import REASONS, Settings
 from .jobs import JobManager
+from .settings_store import SettingsStore
 from .store import Store
 
 log = logging.getLogger(__name__)
-settings = get_settings()
-store = Store(settings.db_path)
-from . import sources as _sources  # noqa: E402
-_sources.configure(settings.ytdlp_cookies_from_browser)
-manager = JobManager(settings, store)
-learner = feedback.get_learner(store, settings)
-REASONS = ["", "boring", "needs_context", "bad_cut", "bad_captions", "duplicate"]
+config = SettingsStore()
+
+
+def cfg() -> Settings:
+    """The current settings. Read per request; never cache in a module global."""
+    return config.get()
+
+
+store = Store(cfg().db_path)
+manager = JobManager(cfg, store)
+learner = feedback.get_learner(store, cfg())
+
+
+def _apply(s: Settings) -> None:
+    """Push a saved change into the shared parts. Jobs already running keep their own settings."""
+    sources.configure(s.downloads.cookies_from_browser)
+    llm.limiter_for(s)
+    learner.reconfigure(s)
+
+
+_apply(cfg())
+config.subscribe(_apply)
 for _j in store.list_jobs():  # threads do not survive a restart
     if _j["status"] in ("queued", "running"):
         store.update_job(_j["id"], status="interrupted", message="server restarted while this was running")
 app = FastAPI(title="clipmind")
 WEB = Path(__file__).parent / "web"
+app.mount("/static", StaticFiles(directory=WEB), name="static")
 
 
 class NewJob(BaseModel):
@@ -49,12 +69,56 @@ def index() -> str:
     return (WEB / "index.html").read_text(encoding="utf-8")
 
 
+@app.get("/settings", response_class=HTMLResponse)
+def settings_page() -> str:
+    return (WEB / "settings.html").read_text(encoding="utf-8")
+
+
 @app.get("/api/settings")
 def get_cfg() -> dict:
-    return {"threshold": settings.score.threshold, "transcriber": settings.transcriber,
-            "llm_model": settings.score.llm_model, "mistral": bool(settings.mistral_api_key),
-            "assemblyai": bool(settings.assemblyai_api_key), "reasons": REASONS[1:],
-            "learn_reasons": settings.feedback.learn_reasons}
+    """Short summary for the review page header."""
+    s = cfg()
+    return {"threshold": s.score.threshold, "transcriber": s.transcriber,
+            "llm_model": s.score.llm_model, "mistral": bool(s.mistral_api_key),
+            "assemblyai": bool(s.assemblyai_api_key), "reasons": REASONS[1:],
+            "learn_reasons": s.feedback.learn_reasons, "settings_problem": config.problem}
+
+
+# ---------------------------------------------------------------- the Settings page
+class SaveSettings(BaseModel):
+    changes: dict[str, Any] = {}
+    reset: list[str] = []
+
+
+class Secret(BaseModel):
+    value: str = ""
+
+
+@app.get("/api/config")
+def config_schema() -> dict:
+    """Every setting with its label, help, limits, current value and where that value comes from."""
+    return config.schema()
+
+
+@app.post("/api/config")
+def config_save(body: SaveSettings) -> dict:
+    r = config.save(body.changes, body.reset)
+    if not r["ok"]:
+        raise HTTPException(422, {"errors": r["errors"]})
+    return r
+
+
+@app.post("/api/config/secret/{field}")
+def config_secret(field: str, body: Secret) -> dict:
+    r = config.set_secret(field, body.value)
+    if not r["ok"]:
+        raise HTTPException(400, r["message"])
+    return r
+
+
+@app.post("/api/config/secret/{field}/test")
+def config_secret_test(field: str, body: Secret) -> dict:
+    return config.test_secret(field, body.value)
 
 
 @app.post("/api/jobs")
@@ -136,7 +200,7 @@ def _export(cid: str) -> None:
     c = store.get_clip(cid)
     if not c:
         return
-    out = settings.data_dir / "approved"
+    out = cfg().data_dir / "approved"
     out.mkdir(exist_ok=True)
     stem = f"{c['job_id']}_{cid}"
     if c["review"] == "approved" and c["clip_path"] and Path(c["clip_path"]).exists():
@@ -163,8 +227,9 @@ class Title(BaseModel):
 def set_title(cid: str, body: Title) -> dict:
     from .titles import sanitize
     t = sanitize(body.title)
-    if not t or len(t) > settings.titles.hard_max:
-        raise HTTPException(400, f"title must be 1-{settings.titles.hard_max} characters")
+    hard_max = cfg().titles.hard_max
+    if not t or len(t) > hard_max:
+        raise HTTPException(400, f"title must be 1-{hard_max} characters")
     if not store.get_clip(cid):
         raise HTTPException(404)
     store.set_clip_title(cid, t)

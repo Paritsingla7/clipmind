@@ -18,7 +18,7 @@ SHOUT_AT = 600        # seconds into the window
 class FakeDvr:
     sections: list = []
 
-    def __init__(self, url, max_height):
+    def __init__(self, url, max_height, workers=8):
         pass
 
     def head(self):
@@ -52,7 +52,7 @@ def env(tmp_path, monkeypatch):
     s.feedback.explore_per_job = 0
     monkeypatch.setattr(live, "LiveDvr", FakeDvr)
     monkeypatch.setattr(live, "understand", fake_understand)
-    monkeypatch.setattr(live, "safe_facecam", lambda p: (None, (1080, 1920)))
+    monkeypatch.setattr(live, "safe_facecam", lambda p, s=None: (None, (1080, 1920)))
     rendered = []
 
     def fake_render(c, src, off, cam, size, out_dir, s):
@@ -69,7 +69,7 @@ def test_catch_up_finds_aired_moment_in_stream_time(env, tmp_path):
     s, store, job, rendered = env
     info = SourceInfo(url="u", video_id="v", title="t", channel="ch", is_live=True, duration_s=None, language="hi")
     state = {"msg": "", "rec_offset": AIRED_FROM + 900.0}
-    s.live_catchup_max_hours = 900 / 3600   # window = 900 s before the recording began
+    s.live.catchup_max_hours = 900 / 3600   # window = 900 s before the recording began
     lr = feedback.get_learner(store, s)
     live._catch_up(job, info, s, store, threading.Event(), None, lr, tmp_path / "job", tmp_path / "clips", state, [])
     clips = store.list_clips(job)
@@ -96,7 +96,7 @@ def test_catch_up_failure_is_contained(env, tmp_path, monkeypatch):
     s, store, job, _ = env
 
     class Broken(FakeDvr):
-        def __init__(self, *a):
+        def __init__(self, *a, **kw):
             raise RuntimeError("this live stream has no rewindable (DVR) formats")
     monkeypatch.setattr(live, "LiveDvr", Broken)
     state = {"msg": ""}

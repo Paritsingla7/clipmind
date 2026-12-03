@@ -19,7 +19,6 @@ from .store import Store
 
 log = logging.getLogger(__name__)
 Progress = Callable[[float, str], None]
-CAM_TRIES = 3  # clips to look at for a facecam before settling on the blurred layout
 
 
 class Cancelled(Exception):
@@ -63,10 +62,9 @@ def render_one(c: Candidate, src: Path, src_offset_s: float, cam: Box | None, si
     work = out_dir / ".work"
     work.mkdir(parents=True, exist_ok=True)
     ass = None
-    if c.words:
+    if c.words and s.captions.enabled:
         ass = captions.write_ass(work / f"{int(c.peak_s)}.ass", c.words, c.start_s, s.render.width,
-                                 s.render.height, s.render.caption_font, s.render.caption_size,
-                                 margin_v=int(s.render.height * (0.36 if cam else 0.2)))
+                                 s.render.height, s.captions, with_cam=cam is not None)
     out = out_dir / f"{int(c.peak_s):06d}_{c.final_score or 0:.1f}.mp4"
     render.render_clip(src, out, c.start_s - src_offset_s, c.end_s - src_offset_s, size, cam, s.render, ass)
     if ass:
@@ -75,10 +73,13 @@ def render_one(c: Candidate, src: Path, src_offset_s: float, cam: Box | None, si
     return out
 
 
-def safe_facecam(video: Path) -> tuple[Box | None, tuple[int, int]]:
+def safe_facecam(video: Path, s: Settings) -> tuple[Box | None, tuple[int, int]]:
     """Facecam detection that degrades to 'no facecam' (blurred layout) instead of failing."""
     try:
-        return detect_facecam(video)
+        if not s.facecam.enabled:
+            from .facecam import probe_size
+            return None, probe_size(video)
+        return detect_facecam(video, s.facecam.min_hits_ratio, s.facecam.max_face_frac)
     except Exception as e:
         log.warning("facecam detection failed, using blurred layout: %s", e)
         from .facecam import probe_size
@@ -139,13 +140,13 @@ def run_vod_job(job_id: str, url: str, s: Settings, store: Store, stop: threadin
             progress(0.78 + 0.2 * n / max(1, len(keep)), f"rendering clip {n + 1}/{len(keep)}")
             a, b = max(0.0, c.start_s - 2), c.end_s + 2
             if n:
-                time.sleep(s.download_pause_s)
+                time.sleep(s.downloads.pause_s)
             try:
                 raw = sources.download_video_section(info.url, job_dir / "raw" / f"{int(c.peak_s)}.mp4", a, b,
-                                                     s.live_max_height)
-                if cam_info is None or (cam_info[0] is None and cam_tries < CAM_TRIES):
+                                                     s.downloads.max_height)
+                if cam_info is None or (cam_info[0] is None and cam_tries < s.facecam.tries):
                     cam_tries += 1  # the streamer may be off-cam in one clip: look again in the next ones
-                    cam_info = safe_facecam(raw)
+                    cam_info = safe_facecam(raw, s)
                     store.update_job(job_id, meta={**json.loads((store.get_job(job_id) or {}).get("meta") or "{}"),
                                                    "facecam": cam_info[0].__dict__ if cam_info[0] else None})
                 render_one(c, raw, a, cam_info[0], cam_info[1], clips_dir, s)
@@ -177,13 +178,13 @@ def _section_source(url: str, mode: str, s: Settings) -> Callable[[float, float,
         try:
             if sources.probe(url).is_live:
                 from .dvr import LiveDvr
-                dvr = LiveDvr(url, s.live_max_height)
+                dvr = LiveDvr(url, s.downloads.max_height, workers=s.live.dvr_workers)
                 return dvr.section
         except Exception as e:
             log.warning("live stream not readable from its DVR (%s); trying the finished video", e)
 
     def vod(a: float, b: float, dest: Path) -> tuple[Path, float]:
-        return sources.download_video_section(url, dest, a, b, s.live_max_height), a
+        return sources.download_video_section(url, dest, a, b, s.downloads.max_height), a
     return vod
 
 
@@ -216,16 +217,16 @@ def run_rerender_job(job_id: str, s: Settings, store: Store, stop: threading.Eve
                 continue
             store.update_job(job_id, status="running", progress=round(n / max(1, len(rows)), 3),
                              message=f"re-rendering clip {n + 1}/{len(rows)}")
-            time.sleep(s.download_pause_s)
+            time.sleep(s.downloads.pause_s)
             words = [Word(w["start"], w["end"], clean_word(w["text"])) for w in r["data"].get("words", [])]
             c = Candidate(peak_s=r["peak_s"], start_s=r["start_s"], end_s=r["end_s"], signal_score=r["signal_score"],
                           words=[w for w in words if w.text], final_score=r["final_score"], decision=r["decision"])
             a, b = max(0.0, c.start_s - 2), c.end_s + 2
             try:
                 raw, raw_off = fetch(a, b, job_dir / "raw" / f"{int(c.peak_s)}.mp4")
-                if cam_info is None or (cam_info[0] is None and cam_tries < CAM_TRIES):
+                if cam_info is None or (cam_info[0] is None and cam_tries < s.facecam.tries):
                     cam_tries += 1  # the streamer may be off-cam in one clip: look again in the next ones
-                    cam_info = safe_facecam(raw)
+                    cam_info = safe_facecam(raw, s)
                     meta = json.loads(job.get("meta") or "{}")
                     meta["facecam"] = cam_info[0].__dict__ if cam_info[0] else None
                     store.update_job(job_id, meta=meta)

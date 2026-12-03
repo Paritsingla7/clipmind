@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from .config import CaptionSettings
 from .models import Word
 
 _DEVANAGARI = re.compile(r"[ऀ-ॿ]")
@@ -50,9 +51,17 @@ def group_words(words: list[Word], max_words: int = 3, max_gap: float = 0.7,
     return groups
 
 
-def build_ass(words: list[Word], clip_start: float, width: int, height: int, font: str,
-              size: int, margin_v: int) -> str:
-    """Active word is highlighted yellow, the others white; positioned in the lower-middle of the frame."""
+def ass_color(hex_rgb: str) -> str:
+    """#RRGGBB -> ASS &HBBGGRR& (ASS stores blue first)."""
+    h = hex_rgb.lstrip("#")
+    return f"&H{h[4:6]}{h[2:4]}{h[0:2]}&".upper()
+
+
+def build_ass(words: list[Word], clip_start: float, width: int, height: int, cfg: CaptionSettings,
+              with_cam: bool = False) -> str:
+    """Active word highlighted, the others in the base colour; height and style come from the caption settings."""
+    margin_v = int(height * (cfg.position_cam if with_cam else cfg.position_full))
+    base, hi = ass_color(cfg.color), ass_color(cfg.highlight_color)
     hdr = (
         "[Script Info]\nScriptType: v4.00+\n"
         f"PlayResX: {width}\nPlayResY: {height}\nWrapStyle: 0\nScaledBorderAndShadow: yes\n\n"
@@ -60,11 +69,12 @@ def build_ass(words: list[Word], clip_start: float, width: int, height: int, fon
         "Format: Name,Fontname,Fontsize,PrimaryColour,SecondaryColour,OutlineColour,BackColour,Bold,Italic,"
         "Underline,StrikeOut,ScaleX,ScaleY,Spacing,Angle,BorderStyle,Outline,Shadow,Alignment,MarginL,MarginR,"
         "MarginV,Encoding\n"
-        f"Style: Cap,{font},{size},&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,1,0,0,0,100,100,0,0,1,6,2,2,"
-        f"60,60,{margin_v},1\n\n"
+        f"Style: Cap,{cfg.font},{cfg.size},{base[:-1].replace('&H', '&H00')},{base[:-1].replace('&H', '&H00')},"
+        f"&H00000000,&H80000000,1,0,0,0,100,100,0,0,1,{cfg.outline:g},2,2,60,60,{margin_v},1\n\n"
         "[Events]\nFormat: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text\n")
     lines = []
-    for g in group_words(words):
+    sc = cfg.highlight_scale
+    for g in group_words(words, cfg.max_words, cfg.max_gap_s, cfg.max_chars):
         for i, active in enumerate(g):
             start = active.start - clip_start
             end = (g[i + 1].start if i + 1 < len(g) else active.end) - clip_start
@@ -72,9 +82,9 @@ def build_ass(words: list[Word], clip_start: float, width: int, height: int, fon
                 end = start + 0.12
             parts = []
             for j, w in enumerate(g):
-                txt = _clean(w.text).upper()
+                txt = _clean(w.text).upper() if cfg.uppercase else _clean(w.text)
                 if j == i:
-                    parts.append(r"{\c&H00D7FF&\fscx112\fscy112}" + txt + r"{\c&HFFFFFF&\fscx100\fscy100}")
+                    parts.append(rf"{{\c{hi}\fscx{sc}\fscy{sc}}}" + txt + rf"{{\c{base}\fscx100\fscy100}}")
                 else:
                     parts.append(txt)
             lines.append(f"Dialogue: 0,{_t(start)},{_t(end)},Cap,,0,0,0,,{' '.join(parts)}")
@@ -85,7 +95,7 @@ def has_devanagari(words: list[Word]) -> bool:
     return any(_DEVANAGARI.search(w.text) for w in words)
 
 
-def write_ass(path: Path, words: list[Word], clip_start: float, width: int, height: int, font: str,
-              size: int, margin_v: int) -> Path:
-    path.write_text(build_ass(words, clip_start, width, height, font, size, margin_v), encoding="utf-8")
+def write_ass(path: Path, words: list[Word], clip_start: float, width: int, height: int, cfg: CaptionSettings,
+              with_cam: bool = False) -> Path:
+    path.write_text(build_ass(words, clip_start, width, height, cfg, with_cam), encoding="utf-8")
     return path

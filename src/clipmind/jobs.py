@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import threading
+from collections.abc import Callable
 
 from . import sources
 from .config import Settings
@@ -11,8 +12,10 @@ from .store import Store
 
 
 class JobManager:
-    def __init__(self, s: Settings, store: Store):
-        self.s, self.store = s, store
+    def __init__(self, s: Settings | Callable[[], Settings], store: Store):
+        """`s`: fixed settings, or a getter for the current ones. Each job keeps the settings it started with."""
+        self._settings = s if callable(s) else (lambda: s)
+        self.store = store
         self._stops: dict[str, threading.Event] = {}
         self._threads: dict[str, threading.Thread] = {}
 
@@ -22,7 +25,8 @@ class JobManager:
         jid = self.store.create_job(url, mode)
         stop = threading.Event()
         fn = run_live_job if mode == "live" else run_vod_job
-        t = threading.Thread(target=fn, args=(jid, url, self.s, self.store, stop), daemon=True, name=f"job-{jid}")
+        t = threading.Thread(target=fn, args=(jid, url, self._settings(), self.store, stop), daemon=True,
+                             name=f"job-{jid}")
         self._stops[jid], self._threads[jid] = stop, t
         t.start()
         return jid
@@ -38,7 +42,7 @@ class JobManager:
         if self.running(jid):
             raise RuntimeError("job is still running")
         stop = threading.Event()
-        t = threading.Thread(target=fn, args=(jid, self.s, self.store, stop, *extra), daemon=True)
+        t = threading.Thread(target=fn, args=(jid, self._settings(), self.store, stop, *extra), daemon=True)
         self._stops[jid], self._threads[jid] = stop, t
         t.start()
 

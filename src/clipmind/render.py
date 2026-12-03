@@ -61,6 +61,6 @@ def render_clip(src: Path, out: Path, start: float, end: float, src_size: tuple[
             ["-c:v", "libx264", "-preset", cfg.preset, "-crf", str(cfg.crf)])
     cmd = ["ffmpeg", "-v", "error", "-y", "-ss", f"{start:.3f}", "-t", f"{end - start:.3f}", "-i", str(src),
            "-filter_complex", vf, "-map", "[out]", "-map", "0:a:0?", *venc, "-r", str(cfg.fps),
-           "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(out)]
+           "-c:a", "aac", "-b:a", f"{cfg.audio_kbps}k", "-movflags", "+faststart", str(out)]
     subprocess.run(cmd, check=True)
     return out
