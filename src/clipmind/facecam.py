@@ -14,12 +14,18 @@ import cv2
 import numpy as np
 
 
+# webcam faces measured on real streams: 3.8-8.4% of the frame width; a "starting soon" portrait: 24%
+MAX_FACE_FRAC = 0.15
+
+
 @dataclass
 class Box:
     x: int
     y: int
     w: int
     h: int
+    face_cx: float | None = None   # face centre inside the box (box pixels), to aim the crop at the face
+    face_cy: float | None = None
 
     def as_filter(self) -> str:
         return f"{self.w}:{self.h}:{self.x}:{self.y}"
@@ -84,13 +90,9 @@ def _find_edge(profile: np.ndarray, start: int, stop: int, floor: float) -> int 
     return lo + k if seg[k] > floor else None
 
 
-def detect_facecam(video: Path, min_hits_ratio: float = 0.5) -> tuple[Box | None, tuple[int, int]]:
-    """Return (webcam box in source pixels or None, (src_w, src_h))."""
-    sw, sh = probe_size(video)
-    frames = _sample_frames(video, n=12, scale_w=1280)
-    if len(frames) < 4:
-        return None, (sw, sh)
-    fh, fw = frames[0].shape[:2]
+def _face_cluster(frames: list[np.ndarray]) -> list[tuple[float, float, float, float]]:
+    """Face detections that stay in the same place across frames (the biggest such group)."""
+    fw = frames[0].shape[1]
     cascade = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
     hits: list[tuple[float, float, float, float]] = []
     for img in frames:
@@ -98,10 +100,34 @@ def detect_facecam(video: Path, min_hits_ratio: float = 0.5) -> tuple[Box | None
         for f in cascade.detectMultiScale(gray, 1.08, 5, minSize=(int(fw * 0.022), int(fw * 0.022))):
             x, y, w, h = (float(v) for v in f)
             hits.append((x, y, w, h))
-    grp = _cluster(hits, tol=fw * 0.04)
-    if len(grp) < max(3, min_hits_ratio * len(frames)):
+    return _cluster(hits, tol=fw * 0.04)
+
+
+def detect_facecam(video: Path, min_hits_ratio: float = 0.5) -> tuple[Box | None, tuple[int, int]]:
+    """Return (webcam box in source pixels or None, (src_w, src_h)).
+
+    Clear evidence (a face in the same spot in >= half of 12 frames) is accepted at once. Weak but consistent
+    evidence (2+ hits in one spot: small, side-on or glasses-wearing faces) earns a closer look at 36 frames,
+    where the same spot must hold in >= 25% of them.
+    """
+    sw, sh = probe_size(video)
+    frames = _sample_frames(video, n=12, scale_w=1280)
+    if len(frames) < 4:
         return None, (sw, sh)
+    fh, fw = frames[0].shape[:2]
+    grp = _face_cluster(frames)
+    if len(grp) < max(3, min_hits_ratio * len(frames)):
+        if len(grp) < 2:
+            return None, (sw, sh)
+        frames = _sample_frames(video, n=36, scale_w=1280)
+        if len(frames) < 12:
+            return None, (sw, sh)
+        grp = _face_cluster(frames)
+        if len(grp) < max(5, 0.25 * len(frames)):
+            return None, (sw, sh)
     fx, fy, fwid, fhei = np.median(np.array(grp), axis=0)
+    if fwid > MAX_FACE_FRAC * fw:
+        return None, (sw, sh)  # a huge still face is artwork or a cutscene, not a webcam overlay
     cx, cy = fx + fwid / 2, fy + fhei / 2
     if 0.3 * fw < cx < 0.7 * fw and 0.3 * fh < cy < 0.7 * fh:
         return None, (sw, sh)  # a face mid-screen is a game character, not a webcam overlay
@@ -132,4 +158,5 @@ def detect_facecam(video: Path, min_hits_ratio: float = 0.5) -> tuple[Box | None
     even = lambda v: int(round(v * k / 2) * 2)  # noqa: E731
     box = Box(even(x0), even(y0), even(bw), even(bh))
     box.x, box.y = max(0, min(box.x, sw - box.w)), max(0, min(box.y, sh - box.h))
+    box.face_cx, box.face_cy = round(float(cx * k - box.x), 1), round(float(cy * k - box.y), 1)  # JSON-safe
     return box, (sw, sh)

@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 from typing import Callable
 
-from . import captions, detect, feedback, render, romanize, score, sources, transcribe
+from . import captions, detect, feedback, render, romanize, score, sources, titles, transcribe
 from .audio_store import WavPcm
 from .config import Settings
 from .facecam import Box, detect_facecam
@@ -19,6 +19,7 @@ from .store import Store
 
 log = logging.getLogger(__name__)
 Progress = Callable[[float, str], None]
+CAM_TRIES = 3  # clips to look at for a facecam before settling on the blurred layout
 
 
 class Cancelled(Exception):
@@ -122,6 +123,10 @@ def run_vod_job(job_id: str, url: str, s: Settings, store: Store, stop: threadin
         learner = feedback.get_learner(store, s)
         understand(cands, pcm, info, s, judge, progress, learner)
         explore = learner.pick_exploration(cands)
+        to_title = [c for c in cands if c.decision == "keep"] + explore
+        if to_title:
+            progress(0.76, f"writing YouTube titles for {len(to_title)} clips")
+            titles.refine_titles(to_title, info, judge, s)
         for c in cands:
             c_id = store.save_clip(job_id, c.to_dict())
             c.__dict__["_id"] = c_id
@@ -129,6 +134,7 @@ def run_vod_job(job_id: str, url: str, s: Settings, store: Store, stop: threadin
         keep = sorted([c for c in cands if c.decision == "keep"], key=lambda c: -(c.final_score or 0)) + explore
         clips_dir = job_dir / "clips"
         cam_info: tuple | None = None
+        cam_tries = 0
         for n, c in enumerate(keep):
             progress(0.78 + 0.2 * n / max(1, len(keep)), f"rendering clip {n + 1}/{len(keep)}")
             a, b = max(0.0, c.start_s - 2), c.end_s + 2
@@ -137,7 +143,8 @@ def run_vod_job(job_id: str, url: str, s: Settings, store: Store, stop: threadin
             try:
                 raw = sources.download_video_section(info.url, job_dir / "raw" / f"{int(c.peak_s)}.mp4", a, b,
                                                      s.live_max_height)
-                if cam_info is None:
+                if cam_info is None or (cam_info[0] is None and cam_tries < CAM_TRIES):
+                    cam_tries += 1  # the streamer may be off-cam in one clip: look again in the next ones
                     cam_info = safe_facecam(raw)
                     store.update_job(job_id, meta={**json.loads((store.get_job(job_id) or {}).get("meta") or "{}"),
                                                    "facecam": cam_info[0].__dict__ if cam_info[0] else None})
@@ -164,9 +171,29 @@ def run_vod_job(job_id: str, url: str, s: Settings, store: Store, stop: threadin
         store.update_job(job_id, status="error", message=f"{type(e).__name__}: {e}"[:300])
 
 
+def _section_source(url: str, mode: str, s: Settings) -> Callable[[float, float, Path], tuple[Path, float]]:
+    """fetch(start_s, end_s, dest) -> (file, stream time where the file starts)."""
+    if mode == "live":
+        try:
+            if sources.probe(url).is_live:
+                from .dvr import LiveDvr
+                dvr = LiveDvr(url, s.live_max_height)
+                return dvr.section
+        except Exception as e:
+            log.warning("live stream not readable from its DVR (%s); trying the finished video", e)
+
+    def vod(a: float, b: float, dest: Path) -> tuple[Path, float]:
+        return sources.download_video_section(url, dest, a, b, s.live_max_height), a
+    return vod
+
+
 def run_rerender_job(job_id: str, s: Settings, store: Store, stop: threading.Event,
                      only_missing: bool = False) -> None:
-    """Re-render a finished stream's kept clips from saved transcripts with the current layout/captions."""
+    """Re-render a stream's kept clips from saved transcripts with the current layout/captions.
+
+    Clip times are stream time for every job, so sections come from the finished video, or, while a live stream
+    is still on air, from its DVR.
+    """
     from .models import Word
     from .romanize import clean_word
 
@@ -178,7 +205,9 @@ def run_rerender_job(job_id: str, s: Settings, store: Store, stop: threading.Eve
     rows = [r for r in store.list_clips(job_id) if r["decision"] == "keep" or r["data"].get("explore")]
     try:
         url = job["url"]
+        fetch = _section_source(url, job.get("mode") or "vod", s)
         cam_info: tuple | None = None
+        cam_tries = 0
         done = 0
         for n, r in enumerate(rows):
             if stop.is_set():
@@ -193,16 +222,16 @@ def run_rerender_job(job_id: str, s: Settings, store: Store, stop: threading.Eve
                           words=[w for w in words if w.text], final_score=r["final_score"], decision=r["decision"])
             a, b = max(0.0, c.start_s - 2), c.end_s + 2
             try:
-                raw = sources.download_video_section(url, job_dir / "raw" / f"{int(c.peak_s)}.mp4", a, b,
-                                                     s.live_max_height)
-                if cam_info is None:
+                raw, raw_off = fetch(a, b, job_dir / "raw" / f"{int(c.peak_s)}.mp4")
+                if cam_info is None or (cam_info[0] is None and cam_tries < CAM_TRIES):
+                    cam_tries += 1  # the streamer may be off-cam in one clip: look again in the next ones
                     cam_info = safe_facecam(raw)
                     meta = json.loads(job.get("meta") or "{}")
                     meta["facecam"] = cam_info[0].__dict__ if cam_info[0] else None
                     store.update_job(job_id, meta=meta)
                 if r["clip_path"]:
                     Path(r["clip_path"]).unlink(missing_ok=True)
-                render_one(c, raw, a, cam_info[0], cam_info[1], clips_dir, s)
+                render_one(c, raw, raw_off, cam_info[0], cam_info[1], clips_dir, s)
                 raw.unlink(missing_ok=True)
                 store.set_clip_path(r["id"], c.clip_path)
                 done += 1
@@ -217,4 +246,33 @@ def run_rerender_job(job_id: str, s: Settings, store: Store, stop: threading.Eve
         store.update_job(job_id, status="stopped", message="stopped by user")
     except Exception as e:
         log.exception("re-render %s failed", job_id)
+        store.update_job(job_id, status="error", message=f"{type(e).__name__}: {e}"[:300])
+
+
+# ---------------------------------------------------------------- re-title an existing stream
+def run_retitle_job(job_id: str, s: Settings, store: Store, stop: threading.Event) -> None:
+    """Write YouTube titles for a stream's kept/exploration clips from their saved transcripts (text only)."""
+    job = store.get_job(job_id)
+    if not job:
+        return
+    try:
+        meta = json.loads(job.get("meta") or "{}")
+        rows = [r for r in store.list_clips(job_id) if r["decision"] == "keep" or r["data"].get("explore")]
+        cands = [feedback.row_to_candidate(r) for r in rows]
+        info = SourceInfo(url=job["url"], video_id="", title=job.get("title") or "", channel=job.get("channel") or "",
+                          is_live=False, duration_s=None, language=meta.get("language"))
+        store.update_job(job_id, status="running", progress=0.1,
+                         message=f"writing YouTube titles for {len(cands)} clips")
+        if stop.is_set():
+            raise Cancelled()
+        n = titles.refine_titles(cands, info, MistralJudge(s), s)
+        for r, c in zip(rows, cands):
+            if c.yt_title:
+                store.set_clip_title(r["id"], c.yt_title, c.title_options, hook=c.llm_title)
+        store.update_job(job_id, status="done", progress=1.0,
+                         message=f"YouTube titles written for {n} of {len(cands)} clips")
+    except Cancelled:
+        store.update_job(job_id, status="stopped", message="stopped by user")
+    except Exception as e:
+        log.exception("re-title %s failed", job_id)
         store.update_job(job_id, status="error", message=f"{type(e).__name__}: {e}"[:300])

@@ -39,12 +39,38 @@ ASSEMBLYAI_API_KEY=...    # speech-to-text with word timings
 For finished streams, only the audio and chat are downloaded for analysis. Full-quality video is fetched **only for the kept moments**.
 
 Live mode records the stream in 10-second chunks and keeps only the last 20 minutes on disk. It reads live chat and runs detection every 15 s, so clips appear while the stream is still going.
+If the recording hangs (no new chunk for 90 s) or exits while the stream is still live, the recorder restarts itself and the session keeps one timeline.
+
+**Catch-up for live streams.** If the stream was already running when you started the job, the part that already aired is clipped too: up to 6 hours back (`CLIPMIND_LIVE_CATCHUP_MAX_HOURS`). It reads YouTube's DVR fragment by fragment (`dvr.py`), runs alongside the live recording, and stops where the recording begins, so nothing is clipped twice. Those clips are marked "aired before recording (DVR)". All live clip times are stream time.
+
+## YouTube titles
+
+The judge's short phrase becomes the clip's **on-screen hook**. Each kept clip also gets a proper YouTube title, plus 2 alternatives:
+
+- the streamer's searchable name and the game come first;
+- it says what actually happens;
+- it is 45–65 characters;
+- it is in English, or Hinglish in Roman script.
+
+Every option is checked locally before the best one is picked: length, name position, game, script, risky words, self-labelled "viral", unbalanced quotes, near-duplicates within a stream. You can switch to an alternative with one click. **Refine titles** on a job re-titles an existing stream (text only). Channel handles are mapped to the names people search for in `titles.aliases` (`CarryisLive` → `CarryMinati`). Details: `docs/youtube-titles.md`.
+
+## Learning from your reviews
+
+Every Approve or Reject teaches the scorer. When rejecting, you can pick a reason. *Boring* and *needs context* teach it. *Bad cut*, *bad captions* and *duplicate* are about the render, so they are logged without teaching the score.
+
+- **Starting point:** the scorer begins as the rule above. With no reviews it scores exactly the same.
+- **Activation:** a learned model is switched on only once it beats the rule on reviews it hasn't seen. That needs at least 20 verdicts, including at least 5 approvals and 5 rejections.
+- **Control:** the **Learning** panel shows each model version. You can activate any version, or go back to the plain rule.
+- **Exploration:** each stream also renders 2 clips just under the threshold, marked *borderline · exploration*. Without them the scorer would only ever see clips it already liked.
+- **Re-score:** applies the current model to an older stream.
+
+Details: `docs/feedback-loop.md`.
 
 **Re-render clips** (job menu): rebuilds a finished stream's kept clips from the saved transcripts using the current layout and caption code. Nothing is downloaded again except the video sections.
 
 ## Review → hand-off
 
-Clicking **Approve** copies the clip and a JSON file into `data/approved/`. The JSON holds the title, tags, score, transcript and source link. Uploading is out of scope here: that folder is the hand-off to the upload side.
+Clicking **Approve** copies the clip and a JSON file into `data/approved/`. The JSON holds the title, the hook, the alternative titles, the tags, score, transcript and source link. If you later switch the title, the JSON is updated too. Uploading is out of scope here: that folder is the hand-off to the upload side.
 
 ## Tuning
 

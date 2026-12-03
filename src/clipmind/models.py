@@ -17,6 +17,7 @@ class SourceInfo:
     heatmap: list[dict[str, float]] = field(default_factory=list)
     has_chat_replay: bool = False
     extractor: str = "youtube"
+    started_at: float | None = None  # unix time a live stream started (for its already-aired part)
 
 
 @dataclass
@@ -47,6 +48,8 @@ class Candidate:
     explore: bool = False           # rendered although below the threshold, to learn from (see feedback.py)
     scorer_version: int = 0         # 0 = the plain rule; >0 = a learned model version
     fewshot: bool = False           # the AI judge saw the reviewer's past verdicts
+    yt_title: str | None = None     # YouTube title (titles.py); llm_title stays as the short on-screen hook
+    title_options: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

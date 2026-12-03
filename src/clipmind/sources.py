@@ -75,6 +75,7 @@ def probe(url: str) -> SourceInfo:
                  for h in (i.get("heatmap") or [])],
         has_chat_replay="live_chat" in subs,
         extractor=(i.get("extractor_key") or "youtube").lower(),
+        started_at=i.get("release_timestamp"),
     )
 
 

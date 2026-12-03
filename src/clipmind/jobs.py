@@ -6,7 +6,7 @@ import threading
 from . import sources
 from .config import Settings
 from .live import run_live_job
-from .pipeline import run_rerender_job, run_vod_job
+from .pipeline import run_rerender_job, run_retitle_job, run_vod_job
 from .store import Store
 
 
@@ -28,10 +28,17 @@ class JobManager:
         return jid
 
     def rerender(self, jid: str, only_missing: bool = False) -> None:
+        self._follow_up(jid, run_rerender_job, only_missing)
+
+    def retitle(self, jid: str) -> None:
+        self._follow_up(jid, run_retitle_job)
+
+    def _follow_up(self, jid: str, fn, *extra) -> None:
+        """Run a follow-up task on a finished job in the background (one task per job at a time)."""
         if self.running(jid):
             raise RuntimeError("job is still running")
         stop = threading.Event()
-        t = threading.Thread(target=run_rerender_job, args=(jid, self.s, self.store, stop, only_missing), daemon=True)
+        t = threading.Thread(target=fn, args=(jid, self.s, self.store, stop, *extra), daemon=True)
         self._stops[jid], self._threads[jid] = stop, t
         t.start()
 

@@ -70,7 +70,9 @@ def row_to_candidate(r: dict[str, Any]) -> Candidate:
                      reasons=d.get("reasons") or [], components=d.get("components") or {},
                      transcript=r.get("transcript") or "",
                      words=[Word(**w) for w in d.get("words") or []], language=r.get("language"),
-                     llm_score=r.get("llm_score"), final_score=r.get("final_score"), decision=r.get("decision") or "",
+                     llm_score=r.get("llm_score"), llm_title=d.get("hook") or r.get("title"), llm_reason=r.get("reason"),
+                     yt_title=r.get("title") if d.get("hook") else None, title_options=d.get("title_options") or [],
+                     final_score=r.get("final_score"), decision=r.get("decision") or "",
                      explore=bool(d.get("explore")), scorer_version=int(d.get("scorer_version") or 0))
 
 

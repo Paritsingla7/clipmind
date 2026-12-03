@@ -53,6 +53,8 @@
   .acts .no.on { background:var(--drop); color:#111; border-color:var(--drop); }
   .empty { color:var(--dim); padding:40px; text-align:center; }
   .err { color:var(--drop); }
+  .alt { display:flex; gap:6px; align-items:center; justify-content:space-between; padding:3px 0; color:var(--text); }
+  .alt button { font-size:11px; padding:1px 8px; }
   .pill.explore { color:var(--warn); border-color:var(--warn); }
   .reasons { display:flex; flex-wrap:wrap; gap:4px; }
   .reasons button { font-size:11px; padding:2px 7px; border-radius:20px; }
@@ -122,14 +124,17 @@ async function refresh() {
       <div class="m">${j.n_kept} above threshold · ${j.n_candidates} candidates · ${j.n_approved} approved</div>
       ${j.n_explore ? `<div class="m">${j.n_explore} borderline clip${j.n_explore > 1 ? 's' : ''} rendered to learn from</div>` : ''}
       ${!j.running && j.n_candidates ? `<div class="row" style="margin-top:6px;flex-wrap:wrap">
-        ${j.mode === 'vod' && j.n_target ? `<button data-rer="${j.id}">Re-render all</button>` : ''}
-        ${j.mode === 'vod' && j.n_rendered < j.n_target ? `<button data-rer="${j.id}" data-missing="1">Render missing (${j.n_target - j.n_rendered})</button>` : ''}
-        <button data-rescore="${j.id}" title="apply the current learned scorer to this stream's candidates (no downloads)">Re-score</button></div>` : ''}
+        ${j.n_target ? `<button data-rer="${j.id}">Re-render all</button>` : ''}
+        ${j.n_rendered < j.n_target ? `<button data-rer="${j.id}" data-missing="1">Render missing (${j.n_target - j.n_rendered})</button>` : ''}
+        <button data-rescore="${j.id}" title="apply the current learned scorer to this stream's candidates (no downloads)">Re-score</button>
+        ${j.n_target ? `<button data-retitle="${j.id}" title="write YouTube titles for this stream's clips (text only)">Refine titles</button>` : ''}</div>` : ''}
       ${j.running ? `<div class="bar"><i style="width:${Math.round(j.progress*100)}%"></i></div>
         <div class="row" style="margin-top:6px"><button data-stop="${j.id}">Stop</button></div>` : ''}
     </div>`).join('') || '<div class="empty">No jobs yet.</div>';
   document.querySelectorAll('.job').forEach(el => el.onclick = ev => {
     if (ev.target.dataset.stop) { api(`/api/jobs/${ev.target.dataset.stop}/stop`, {method:'POST'}); return; }
+    if (ev.target.dataset.retitle) { api(`/api/jobs/${ev.target.dataset.retitle}/retitle`, {method:'POST'}).then(refresh)
+      .catch(e => ev.target.textContent = e.message); return; }
     if (ev.target.dataset.rescore) { api(`/api/jobs/${ev.target.dataset.rescore}/rescore`, {method:'POST'})
       .then(r => { ev.target.textContent = `${r.changed} changed, ${r.newly_kept} newly above`; lastSig=''; setTimeout(refresh, 2500); })
       .catch(e => ev.target.textContent = e.message); return; }
@@ -150,7 +155,7 @@ async function loadClips() {
   const list = all.filter(c => filt === 'all' ? true : filt === 'approved' ? c.review === 'approved'
                               : (c.decision === 'keep' || c.data.explore));
   $('#sum').textContent = `threshold ${cfg.threshold} · showing ${list.length} of ${all.length}`;
-  const sig = JSON.stringify(list.map(c => [c.id, c.review, c.review_reason, c.has_video, c.final_score]));
+  const sig = JSON.stringify(list.map(c => [c.id, c.review, c.review_reason, c.has_video, c.final_score, c.title]));
   if (sig === lastSig) return; lastSig = sig;
   $('#grid').innerHTML = list.map(card).join('') || `<div class="empty">Nothing here yet.</div>`;
 }
@@ -167,6 +172,9 @@ function card(c) {
           · ${c.data.scorer_version ? 'learned v' + c.data.scorer_version : 'rule'}</span></div>
       ${c.data.explore && c.decision !== 'keep' ? '<div><span class="pill explore" title="below the threshold, rendered so your verdict teaches the scorer">borderline · exploration</span></div>' : ''}
       <div class="ttl">${esc(c.title || '(no title)')}</div>
+      ${c.data.hook && c.data.hook !== c.title ? `<div class="why">on-screen hook: ${esc(c.data.hook)}</div>` : ''}
+      ${(c.data.title_options || []).filter(t => t !== c.title).length ? `<details><summary>other titles</summary>${
+        c.data.title_options.filter(t => t !== c.title).map(t => `<div class="alt">${esc(t)} <button data-cid="${c.id}" data-t="${esc(t)}" onclick="useTitle(this)">use</button></div>`).join('')}</details>` : ''}
       <div class="why">${esc(c.reason || '')}</div>
       <div class="chips">${r.map(x => `<span>${esc(x)}</span>`).join('')}${(c.tags || []).map(t => `<span>#${esc(t)}</span>`).join('')}</div>
       <details><summary>transcript (${esc(c.language || '?')})</summary>${esc(c.transcript || '(no speech)')}</details>
@@ -198,6 +206,7 @@ async function learning() {
     await api('/api/learning/activate', {method:'POST', headers:{'content-type':'application/json'},
       body: JSON.stringify({version: b.dataset.act === '' ? null : +b.dataset.act})}); learning(); });
 }
+async function useTitle(b) { await api(`/api/clips/${b.dataset.cid}/title`, {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({title: b.dataset.t})}); lastSig=''; loadClips(); }
 function alertless(e) { $('#learn').insertAdjacentHTML('beforeend', `<div class="err">${esc(e.message)}</div>`); }
 
 (async () => {
