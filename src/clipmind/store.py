@@ -21,6 +21,15 @@ CREATE TABLE IF NOT EXISTS clips (
   FOREIGN KEY(job_id) REFERENCES jobs(id)
 );
 CREATE INDEX IF NOT EXISTS idx_clips_job ON clips(job_id);
+CREATE TABLE IF NOT EXISTS feedback (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, clip_id TEXT, label TEXT, reason TEXT DEFAULT '',
+  source TEXT DEFAULT 'review', created REAL
+);
+CREATE INDEX IF NOT EXISTS idx_feedback_clip ON feedback(clip_id);
+CREATE TABLE IF NOT EXISTS scorer_models (
+  version INTEGER PRIMARY KEY AUTOINCREMENT, created REAL, status TEXT, n_labels INTEGER, n_pos INTEGER,
+  label_hash TEXT, model TEXT, metrics TEXT, note TEXT DEFAULT ''
+);
 """
 
 
@@ -32,6 +41,10 @@ class Store:
         self._lock = threading.Lock()
         with self._lock:
             self._db.executescript(_SCHEMA)
+            cols = {r[1] for r in self._db.execute("PRAGMA table_info(clips)")}
+            if "review_reason" not in cols:  # databases created before the feedback loop
+                self._db.execute("ALTER TABLE clips ADD COLUMN review_reason TEXT DEFAULT ''")
+                self._db.commit()
 
     def _exec(self, sql: str, args: tuple = ()) -> sqlite3.Cursor:
         with self._lock:
@@ -76,7 +89,9 @@ class Store:
              c.get("final_score"), c["decision"], cid, c.get("llm_title"), c.get("llm_reason"),
              json.dumps(c.get("llm_tags") or []), c.get("language"), c.get("transcript"),
              c.get("clip_path"), json.dumps({"reasons": c.get("reasons"), "components": c.get("components"),
-                        "words": c.get("words") or []}, ensure_ascii=False)))
+                        "words": c.get("words") or [], "explore": bool(c.get("explore")),
+                        "scorer_version": int(c.get("scorer_version") or 0), "fewshot": bool(c.get("fewshot"))},
+                       ensure_ascii=False)))
         return cid
 
     def list_clips(self, job_id: str | None = None) -> list[dict[str, Any]]:
@@ -90,8 +105,87 @@ class Store:
     def set_clip_path(self, clip_id: str, path: str | None) -> None:
         self._exec("UPDATE clips SET clip_path=? WHERE id=?", (path, clip_id))
 
-    def set_review(self, clip_id: str, review: str) -> None:
-        self._exec("UPDATE clips SET review=? WHERE id=?", (review, clip_id))
+    def set_review(self, clip_id: str, review: str, reason: str = "", source: str = "review") -> None:
+        """Current label on the clip + an append-only event (the history is never rewritten)."""
+        with self._lock:
+            self._db.execute("UPDATE clips SET review=?, review_reason=? WHERE id=?", (review, reason, clip_id))
+            self._db.execute("INSERT INTO feedback(clip_id,label,reason,source,created) VALUES(?,?,?,?,?)",
+                             (clip_id, review, reason, source, time.time()))
+            self._db.commit()
+
+    def labeled_clips(self) -> list[dict[str, Any]]:
+        """Every approved/rejected clip with its job's channel, newest review first."""
+        rows = self._all(
+            "SELECT c.*, j.channel AS channel, "
+            "(SELECT MAX(created) FROM feedback f WHERE f.clip_id=c.id) AS reviewed_at "
+            "FROM clips c LEFT JOIN jobs j ON j.id=c.job_id WHERE c.review IN ('approved','rejected') "
+            "ORDER BY reviewed_at DESC")
+        for r in rows:
+            r["tags"] = json.loads(r["tags"] or "[]")
+            r["data"] = json.loads(r["data"] or "{}")
+        return rows
+
+    def feedback_events(self, clip_id: str | None = None) -> list[dict[str, Any]]:
+        if clip_id:
+            return self._all("SELECT * FROM feedback WHERE clip_id=? ORDER BY id", (clip_id,))
+        return self._all("SELECT * FROM feedback ORDER BY id")
+
+    def set_clip_score(self, clip_id: str, final_score: float, decision: str, scorer_version: int) -> None:
+        with self._lock:
+            row = self._db.execute("SELECT data FROM clips WHERE id=?", (clip_id,)).fetchone()
+            if not row:
+                return
+            data = json.loads(row["data"] or "{}")
+            data["scorer_version"] = scorer_version
+            self._db.execute("UPDATE clips SET final_score=?, decision=?, data=? WHERE id=?",
+                             (final_score, decision, json.dumps(data, ensure_ascii=False), clip_id))
+            self._db.commit()
+
+    # scorer models ----------------------------------------------------
+    def save_model(self, status: str, n_labels: int, n_pos: int, label_hash: str, model: dict, metrics: dict,
+                   note: str = "") -> int:
+        with self._lock:
+            if status == "active":
+                self._db.execute("UPDATE scorer_models SET status='retired' WHERE status='active'")
+            cur = self._db.execute(
+                "INSERT INTO scorer_models(created,status,n_labels,n_pos,label_hash,model,metrics,note) "
+                "VALUES(?,?,?,?,?,?,?,?)",
+                (time.time(), status, n_labels, n_pos, label_hash, json.dumps(model), json.dumps(metrics), note))
+            self._db.commit()
+            return int(cur.lastrowid or 0)
+
+    def list_models(self) -> list[dict[str, Any]]:
+        rows = self._all("SELECT * FROM scorer_models ORDER BY version DESC LIMIT 50")
+        for r in rows:
+            r["model"] = json.loads(r["model"] or "{}")
+            r["metrics"] = json.loads(r["metrics"] or "{}")
+        return rows
+
+    def _one_model(self, where: str, args: tuple = ()) -> dict[str, Any] | None:
+        rows = self._all(f"SELECT * FROM scorer_models WHERE {where} ORDER BY version DESC LIMIT 1", args)
+        if not rows:
+            return None
+        r = rows[0]
+        r["model"] = json.loads(r["model"] or "{}")  # may raise on a corrupt row: callers fall back to the rule
+        r["metrics"] = json.loads(r["metrics"] or "{}")
+        return r
+
+    def get_model(self, version: int) -> dict[str, Any] | None:
+        return self._one_model("version=?", (version,))
+
+    def active_model(self) -> dict[str, Any] | None:
+        return self._one_model("status='active'")
+
+    def latest_model(self) -> dict[str, Any] | None:
+        return self._one_model("1=1")
+
+    def activate_model(self, version: int | None) -> None:
+        """Make `version` the active scorer; None = back to the plain rule."""
+        with self._lock:
+            self._db.execute("UPDATE scorer_models SET status='retired' WHERE status='active'")
+            if version is not None:
+                self._db.execute("UPDATE scorer_models SET status='active' WHERE version=?", (version,))
+            self._db.commit()
 
     def get_clip(self, clip_id: str) -> dict[str, Any] | None:
         rows = self._all("SELECT * FROM clips WHERE id=?", (clip_id,))

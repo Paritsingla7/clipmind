@@ -53,6 +53,15 @@
   .acts .no.on { background:var(--drop); color:#111; border-color:var(--drop); }
   .empty { color:var(--dim); padding:40px; text-align:center; }
   .err { color:var(--drop); }
+  .pill.explore { color:var(--warn); border-color:var(--warn); }
+  .reasons { display:flex; flex-wrap:wrap; gap:4px; }
+  .reasons button { font-size:11px; padding:2px 7px; border-radius:20px; }
+  .reasons button.on { border-color:var(--drop); color:var(--drop); }
+  #learn { margin-top:18px; padding-top:14px; border-top:1px solid var(--line); font-size:12px; color:var(--dim); }
+  #learn h3 { font-size:13px; color:var(--text); margin:0 0 6px; }
+  #learn .v { display:flex; align-items:center; gap:6px; padding:4px 0; border-bottom:1px solid var(--line); }
+  #learn .v b { color:var(--text); }
+  #learn .v button { margin-left:auto; font-size:11px; padding:2px 8px; }
 </style>
 </head>
 <body>
@@ -68,6 +77,7 @@
       <div id="ferr" class="err"></div>
     </form>
     <div id="jobs"></div>
+    <div id="learn"></div>
   </aside>
   <section>
     <div id="head"></div>
@@ -110,12 +120,19 @@ async function refresh() {
         <span class="pill">${esc(j.status)}</span> ${esc(j.channel || '')}</div>
       <div class="m ${j.status === 'error' ? 'err' : ''}">${esc(j.message)}</div>
       <div class="m">${j.n_kept} above threshold · ${j.n_candidates} candidates · ${j.n_approved} approved</div>
-      ${!j.running && j.mode === 'vod' && j.n_kept ? `<div class="row" style="margin-top:6px"><button data-rer="${j.id}">Re-render all</button>${j.n_rendered < j.n_kept ? `<button data-rer="${j.id}" data-missing="1">Render missing (${j.n_kept - j.n_rendered})</button>` : ''}</div>` : ''}
+      ${j.n_explore ? `<div class="m">${j.n_explore} borderline clip${j.n_explore > 1 ? 's' : ''} rendered to learn from</div>` : ''}
+      ${!j.running && j.n_candidates ? `<div class="row" style="margin-top:6px;flex-wrap:wrap">
+        ${j.mode === 'vod' && j.n_target ? `<button data-rer="${j.id}">Re-render all</button>` : ''}
+        ${j.mode === 'vod' && j.n_rendered < j.n_target ? `<button data-rer="${j.id}" data-missing="1">Render missing (${j.n_target - j.n_rendered})</button>` : ''}
+        <button data-rescore="${j.id}" title="apply the current learned scorer to this stream's candidates (no downloads)">Re-score</button></div>` : ''}
       ${j.running ? `<div class="bar"><i style="width:${Math.round(j.progress*100)}%"></i></div>
         <div class="row" style="margin-top:6px"><button data-stop="${j.id}">Stop</button></div>` : ''}
     </div>`).join('') || '<div class="empty">No jobs yet.</div>';
   document.querySelectorAll('.job').forEach(el => el.onclick = ev => {
     if (ev.target.dataset.stop) { api(`/api/jobs/${ev.target.dataset.stop}/stop`, {method:'POST'}); return; }
+    if (ev.target.dataset.rescore) { api(`/api/jobs/${ev.target.dataset.rescore}/rescore`, {method:'POST'})
+      .then(r => { ev.target.textContent = `${r.changed} changed, ${r.newly_kept} newly above`; lastSig=''; setTimeout(refresh, 2500); })
+      .catch(e => ev.target.textContent = e.message); return; }
     if (ev.target.dataset.rer) { api(`/api/jobs/${ev.target.dataset.rer}/rerender${ev.target.dataset.missing ? '?only_missing=true' : ''}`, {method:'POST'}).then(refresh); return; }
     sel = el.dataset.id; lastSig = ''; refresh(); });
   const j = jobs.find(x => x.id === sel);
@@ -130,9 +147,10 @@ async function refresh() {
 async function loadClips() {
   if (!sel) return;
   const all = await api(`/api/jobs/${sel}/clips`);
-  const list = all.filter(c => filt === 'all' ? true : filt === 'approved' ? c.review === 'approved' : c.decision === 'keep');
+  const list = all.filter(c => filt === 'all' ? true : filt === 'approved' ? c.review === 'approved'
+                              : (c.decision === 'keep' || c.data.explore));
   $('#sum').textContent = `threshold ${cfg.threshold} · showing ${list.length} of ${all.length}`;
-  const sig = JSON.stringify(list.map(c => [c.id, c.review, c.has_video, c.final_score]));
+  const sig = JSON.stringify(list.map(c => [c.id, c.review, c.review_reason, c.has_video, c.final_score]));
   if (sig === lastSig) return; lastSig = sig;
   $('#grid').innerHTML = list.map(card).join('') || `<div class="empty">Nothing here yet.</div>`;
 }
@@ -142,10 +160,12 @@ function card(c) {
   const col = c.final_score >= cfg.threshold ? 'var(--keep)' : c.final_score >= cfg.threshold - 1.5 ? 'var(--warn)' : 'var(--drop)';
   return `<div class="card ${c.review}">
     <div class="vid">${c.has_video ? `<video src="/api/clips/${c.id}/video" controls preload="metadata"></video>`
-        : (c.decision === 'keep' ? 'rendering…' : 'below threshold, not rendered')}</div>
+        : (c.decision === 'keep' || c.data.explore ? 'rendering…' : 'below threshold, not rendered')}</div>
     <div class="body">
       <div class="score"><span class="big" style="color:${col}">${(c.final_score ?? 0).toFixed(1)}</span>
-        <span class="sub">signals ${(+c.signal_score).toFixed(1)} · AI ${c.llm_score == null ? '–' : (+c.llm_score).toFixed(1)} · at ${mmss(c.peak_s)}</span></div>
+        <span class="sub">signals ${(+c.signal_score).toFixed(1)} · AI ${c.llm_score == null ? '–' : (+c.llm_score).toFixed(1)} · at ${mmss(c.peak_s)}
+          · ${c.data.scorer_version ? 'learned v' + c.data.scorer_version : 'rule'}</span></div>
+      ${c.data.explore && c.decision !== 'keep' ? '<div><span class="pill explore" title="below the threshold, rendered so your verdict teaches the scorer">borderline · exploration</span></div>' : ''}
       <div class="ttl">${esc(c.title || '(no title)')}</div>
       <div class="why">${esc(c.reason || '')}</div>
       <div class="chips">${r.map(x => `<span>${esc(x)}</span>`).join('')}${(c.tags || []).map(t => `<span>#${esc(t)}</span>`).join('')}</div>
@@ -154,14 +174,36 @@ function card(c) {
         <button class="ok ${c.review === 'approved' ? 'on' : ''}" onclick="rev('${c.id}','${c.review === 'approved' ? 'pending' : 'approved'}')">Approve</button>
         <button class="no ${c.review === 'rejected' ? 'on' : ''}" onclick="rev('${c.id}','${c.review === 'rejected' ? 'pending' : 'rejected'}')">Reject</button>
       </div>
+      ${c.review === 'rejected' ? `<div class="reasons" title="why? render problems do not teach the scorer">${(cfg.reasons || []).map(r =>
+        `<button class="${c.review_reason === r ? 'on' : ''}" onclick="rev('${c.id}','rejected','${c.review_reason === r ? '' : r}')">${r.replace('_', ' ')}</button>`).join('')}</div>` : ''}
     </div></div>`;
 }
-async function rev(id, v) { await api(`/api/clips/${id}/review`, {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({review: v})}); lastSig=''; loadClips(); refresh(); }
+async function rev(id, v, reason = '') { await api(`/api/clips/${id}/review`, {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({review: v, reason})}); lastSig=''; loadClips(); refresh(); }
+
+async function learning() {
+  let L; try { L = await api('/api/learning'); } catch { return; }
+  const when = t => new Date(t * 1000).toLocaleString([], {month:'short', day:'numeric', hour:'2-digit', minute:'2-digit'});
+  const m = L.active_metrics;
+  $('#learn').innerHTML = `<h3>Learning from your reviews</h3>
+    <div>${L.labels} usable verdicts (${L.approved} approved, ${L.rejected} rejected)</div>
+    <div>scoring with: <b style="color:var(--accent)">${L.active_version ? 'learned model v' + L.active_version : 'plain rule'}</b></div>
+    ${m ? `<div>on held-out reviews: AUC ${m.learned.auc} vs rule ${m.rule.auc}</div>` : ''}
+    ${L.labels_needed ? `<div>${L.labels_needed} more verdicts (with a mix of approve and reject) before it can learn</div>` : ''}
+    ${L.last && L.last.outcome ? `<div>last training: ${esc(L.last.outcome.replace('_', ' '))}${L.last.detail ? ' · ' + esc(L.last.detail) : ''}</div>` : ''}
+    <div class="row" style="margin:8px 0"><button id="retrain">Retrain now</button>${L.active_version ? '<button data-act="">Use plain rule</button>' : ''}</div>
+    ${L.models.map(v => `<div class="v"><b>v${v.version}</b> ${esc(v.status)} · ${v.n_labels} labels · ${when(v.created)}
+      ${v.status !== 'active' ? `<button data-act="${v.version}" title="${esc(v.note)}">Activate</button>` : ''}</div>`).join('')}`;
+  $('#retrain').onclick = async () => { $('#retrain').textContent = 'training…'; try { await api('/api/learning/retrain', {method:'POST'}); } catch (e) { alertless(e); } learning(); };
+  document.querySelectorAll('#learn [data-act]').forEach(b => b.onclick = async () => {
+    await api('/api/learning/activate', {method:'POST', headers:{'content-type':'application/json'},
+      body: JSON.stringify({version: b.dataset.act === '' ? null : +b.dataset.act})}); learning(); });
+}
+function alertless(e) { $('#learn').insertAdjacentHTML('beforeend', `<div class="err">${esc(e.message)}</div>`); }
 
 (async () => {
   cfg = await api('/api/settings');
   $('#cfg').textContent = `threshold ${cfg.threshold}/10 · speech: ${cfg.transcriber}${cfg.assemblyai ? '' : ' (no key)'} · judge: ${cfg.llm_model}${cfg.mistral ? '' : ' (no key)'}`;
-  refresh(); setInterval(refresh, 4000);
+  refresh(); learning(); setInterval(refresh, 4000); setInterval(learning, 15000);
 })();
 </script>
 </body>

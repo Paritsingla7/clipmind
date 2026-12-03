@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import csv
+import random
 import logging
 import shutil
 import subprocess
@@ -12,7 +13,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import detect, sources
+from . import detect, feedback, sources
 from .audio_store import SR, RawPcm
 from .config import Settings
 from .livechat import LiveChatReader
@@ -119,6 +120,8 @@ def run_live_job(job_id: str, url: str, s: Settings, store: Store, stop: threadi
         db = np.zeros(0)
         processed: list[float] = []
         judge = MistralJudge(s)
+        learner = feedback.get_learner(store, s)
+        rng = random.Random()
         cam_info: tuple | None = None
         lang_votes: list[str] = []
         t_start = time.time()
@@ -165,13 +168,15 @@ def run_live_job(job_id: str, url: str, s: Settings, store: Store, stop: threadi
                 if fresh:
                     lang = info.language or (max(set(lang_votes), key=lang_votes.count) if lang_votes else None)
                     info.language = lang
-                    understand(fresh, pcm, info, s, judge)
+                    understand(fresh, pcm, info, s, judge, learner=learner)
                     for c in fresh:
                         total += 1
                         if c.language:
                             lang_votes.append(c.language)
+                        if learner.is_borderline(c) and rng.random() < s.feedback.explore_live_prob:
+                            c.explore = True  # rendered anyway so the reviewer's verdict can teach the scorer
                         cid = store.save_clip(job_id, c.to_dict())
-                        if c.decision != "keep":
+                        if c.decision != "keep" and not c.explore:
                             continue
                         need = [sg for sg in segs if sg[2] > c.start_s - 1 and sg[1] < c.end_s + 1 and sg[0].exists()]
                         if not need:
@@ -182,7 +187,7 @@ def run_live_job(job_id: str, url: str, s: Settings, store: Store, stop: threadi
                                 cam_info = safe_facecam(src)
                             render_one(c, src, need[0][1], cam_info[0], cam_info[1], clips_dir, s)
                             src.unlink(missing_ok=True)
-                            kept += 1
+                            kept += c.decision == "keep"
                             store.save_clip(job_id, {**c.to_dict(), "id": cid})
                         except Exception as e:
                             log.warning("live render failed at %ss: %s", int(c.peak_s), e)

@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 from typing import Callable
 
-from . import captions, detect, render, romanize, score, sources, transcribe
+from . import captions, detect, feedback, render, romanize, score, sources, transcribe
 from .audio_store import WavPcm
 from .config import Settings
 from .facecam import Box, detect_facecam
@@ -27,8 +27,11 @@ class Cancelled(Exception):
 
 # ---------------------------------------------------------------- shared stages
 def understand(cands: list[Candidate], pcm, info: SourceInfo, s: Settings, judge: MistralJudge,
-               progress: Progress | None = None) -> None:
-    """Transcribe -> romanize Hindi -> LLM judge -> final score & keep/drop, in place."""
+               progress: Progress | None = None, learner: feedback.Learner | None = None) -> None:
+    """Transcribe -> romanize Hindi -> LLM judge -> final score & keep/drop, in place.
+
+    With a learner, the judge sees the reviewer's past verdicts and the learned scorer decides keep/drop.
+    """
     if not cands:
         return
     backend = transcribe.transcribe_candidates(cands, pcm, s, info.language)
@@ -37,11 +40,20 @@ def understand(cands: list[Candidate], pcm, info: SourceInfo, s: Settings, judge
         log.info("romanized Hindi words to Hinglish")
     if progress:
         progress(0.7, "judging clips")
+    examples: list[dict] = []
+    if learner:
+        try:
+            examples = learner.examples(info.channel, info.language)
+        except Exception as e:
+            log.warning("could not load reviewer examples: %s", e)
     bs = s.score.llm_batch_size
     for i in range(0, len(cands), bs):
-        judge.score_batch(cands[i:i + bs], info.channel, info.title)
+        judge.score_batch(cands[i:i + bs], info.channel, info.title, examples or None)
     for c in cands:
-        score.finalize(c, s.score)
+        if learner:
+            learner.score(c, info.channel)
+        else:
+            score.finalize(c, s.score)
 
 
 def render_one(c: Candidate, src: Path, src_offset_s: float, cam: Box | None, size: tuple[int, int],
@@ -107,12 +119,14 @@ def run_vod_job(job_id: str, url: str, s: Settings, store: Store, stop: threadin
         progress(0.35, f"{len(cands)} candidate moments from {', '.join(signals)}; transcribing")
 
         judge = MistralJudge(s)
-        understand(cands, pcm, info, s, judge, progress)
+        learner = feedback.get_learner(store, s)
+        understand(cands, pcm, info, s, judge, progress, learner)
+        explore = learner.pick_exploration(cands)
         for c in cands:
             c_id = store.save_clip(job_id, c.to_dict())
             c.__dict__["_id"] = c_id
 
-        keep = sorted([c for c in cands if c.decision == "keep"], key=lambda c: -(c.final_score or 0))
+        keep = sorted([c for c in cands if c.decision == "keep"], key=lambda c: -(c.final_score or 0)) + explore
         clips_dir = job_dir / "clips"
         cam_info: tuple | None = None
         for n, c in enumerate(keep):
@@ -140,7 +154,9 @@ def run_vod_job(job_id: str, url: str, s: Settings, store: Store, stop: threadin
         (job_dir / "audio.wav").unlink(missing_ok=True)
         shutil.rmtree(job_dir / "chat", ignore_errors=True)
         store.update_job(job_id, status="done", progress=1.0,
-                         message=f"{len(keep)} clips scored ≥ {s.score.threshold} out of {len(cands)} candidates")
+                         message=f"{len(keep) - len(explore)} clips scored ≥ {s.score.threshold} out of "
+                                 f"{len(cands)} candidates" + (f", plus {len(explore)} borderline to learn from"
+                                                               if explore else ""))
     except Cancelled:
         store.update_job(job_id, status="stopped", message="stopped by user")
     except Exception as e:
@@ -159,7 +175,7 @@ def run_rerender_job(job_id: str, s: Settings, store: Store, stop: threading.Eve
         return
     job_dir = s.jobs_dir / job_id
     clips_dir = job_dir / "clips"
-    rows = [r for r in store.list_clips(job_id) if r["decision"] == "keep"]
+    rows = [r for r in store.list_clips(job_id) if r["decision"] == "keep" or r["data"].get("explore")]
     try:
         url = job["url"]
         cam_info: tuple | None = None
@@ -174,7 +190,7 @@ def run_rerender_job(job_id: str, s: Settings, store: Store, stop: threading.Eve
             time.sleep(s.download_pause_s)
             words = [Word(w["start"], w["end"], clean_word(w["text"])) for w in r["data"].get("words", [])]
             c = Candidate(peak_s=r["peak_s"], start_s=r["start_s"], end_s=r["end_s"], signal_score=r["signal_score"],
-                          words=[w for w in words if w.text], final_score=r["final_score"], decision="keep")
+                          words=[w for w in words if w.text], final_score=r["final_score"], decision=r["decision"])
             a, b = max(0.0, c.start_s - 2), c.end_s + 2
             try:
                 raw = sources.download_video_section(url, job_dir / "raw" / f"{int(c.peak_s)}.mp4", a, b,
