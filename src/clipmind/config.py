@@ -40,6 +40,29 @@ class ScoreSettings(BaseModel):
     llm_requests_per_minute: int = 2
 
 
+class FeedbackSettings(BaseModel):
+    """Learning from Approve/Reject (see docs/feedback-loop.md)."""
+    enabled: bool = True
+    min_labels: int = 20                      # learnable labels before a model may be activated
+    min_per_class: int = 5                    # ...with at least this many approvals and rejections
+    prior_scale: float = 1.0                  # k: logit units per score point; final = threshold + z / k
+    prior_sd: float = 0.5                     # how far global weights may move from the rule (higher = learns faster)
+    channel_sd: float = 0.3                   # per-channel offsets are shrunk harder
+    cv_folds: int = 5
+    cv_repeats: int = 4
+    min_gain: float = 0.0                     # log-loss improvement required to activate a new model
+    min_auc: float = 0.65                     # ...and real ranking skill (0 of 40 random-verdict trials activated)
+    retrain_debounce_s: float = 20.0          # bursts of clicks produce one retrain
+    explore_per_job: int = 2                  # borderline clips rendered per finished stream (0 = off)
+    explore_live_prob: float = 0.15           # chance a borderline live moment is rendered
+    explore_band: float = 1.5                 # "borderline" = within this many points below the threshold
+    fewshot_examples: int = 6                 # past verdicts shown to the AI judge (0 = off)
+    fewshot_min_labels: int = 6
+    fewshot_transcript_chars: int = 220
+    # reject reasons that say something about the moment itself; others (render problems) are not learned from
+    learn_reasons: list[str] = ["", "boring", "needs_context"]
+
+
 class RenderSettings(BaseModel):
     width: int = 1080
     height: int = 1920
@@ -85,6 +108,7 @@ class Settings(BaseSettings):
     live_max_height: int = 1080
     detect: DetectSettings = DetectSettings()
     score: ScoreSettings = ScoreSettings()
+    feedback: FeedbackSettings = FeedbackSettings()
     render: RenderSettings = RenderSettings()
     whisper: WhisperSettings = WhisperSettings()
 

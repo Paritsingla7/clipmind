@@ -44,6 +44,9 @@ class Candidate:
     final_score: float | None = None
     decision: str = "pending"       # pending | keep | drop
     clip_path: str | None = None
+    explore: bool = False           # rendered although below the threshold, to learn from (see feedback.py)
+    scorer_version: int = 0         # 0 = the plain rule; >0 = a learned model version
+    fewshot: bool = False           # the AI judge saw the reviewer's past verdicts
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

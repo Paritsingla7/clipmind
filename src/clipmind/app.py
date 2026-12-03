@@ -10,6 +10,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel
 
+from . import feedback
 from .config import get_settings
 from .jobs import JobManager
 from .store import Store
@@ -20,6 +21,8 @@ store = Store(settings.db_path)
 from . import sources as _sources  # noqa: E402
 _sources.configure(settings.ytdlp_cookies_from_browser)
 manager = JobManager(settings, store)
+learner = feedback.get_learner(store, settings)
+REASONS = ["", "boring", "needs_context", "bad_cut", "bad_captions", "duplicate"]
 for _j in store.list_jobs():  # threads do not survive a restart
     if _j["status"] in ("queued", "running"):
         store.update_job(_j["id"], status="interrupted", message="server restarted while this was running")
@@ -34,6 +37,11 @@ class NewJob(BaseModel):
 
 class Review(BaseModel):
     review: str  # approved | rejected | pending
+    reason: str = ""  # one of REASONS; render problems are logged but not learned from
+
+
+class Activate(BaseModel):
+    version: int | None = None  # None = back to the plain rule
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -45,7 +53,8 @@ def index() -> str:
 def get_cfg() -> dict:
     return {"threshold": settings.score.threshold, "transcriber": settings.transcriber,
             "llm_model": settings.score.llm_model, "mistral": bool(settings.mistral_api_key),
-            "assemblyai": bool(settings.assemblyai_api_key)}
+            "assemblyai": bool(settings.assemblyai_api_key), "reasons": REASONS[1:],
+            "learn_reasons": settings.feedback.learn_reasons}
 
 
 @app.post("/api/jobs")
@@ -64,9 +73,12 @@ def list_jobs() -> list[dict]:
         j["running"] = manager.running(j["id"])
         clips = store.list_clips(j["id"])
         j["n_candidates"] = len(clips)
+        target = [c for c in clips if c["decision"] == "keep" or c["data"].get("explore")]
         j["n_kept"] = sum(c["decision"] == "keep" for c in clips)
+        j["n_explore"] = sum(bool(c["data"].get("explore")) and c["decision"] != "keep" for c in clips)
+        j["n_target"] = len(target)
         j["n_approved"] = sum(c["review"] == "approved" for c in clips)
-        j["n_rendered"] = sum(bool(c["clip_path"] and Path(c["clip_path"]).exists()) for c in clips)
+        j["n_rendered"] = sum(bool(c["clip_path"] and Path(c["clip_path"]).exists()) for c in target)
     return jobs
 
 
@@ -108,10 +120,13 @@ def clip_video(cid: str):
 def review(cid: str, body: Review) -> dict:
     if body.review not in {"approved", "rejected", "pending"}:
         raise HTTPException(400, "review must be approved|rejected|pending")
+    if body.reason not in REASONS:
+        raise HTTPException(400, f"reason must be one of {REASONS[1:]}")
     c = store.get_clip(cid)
     if not c:
         raise HTTPException(404)
-    store.set_review(cid, body.review)
+    store.set_review(cid, body.review, body.reason if body.review == "rejected" else "")
+    learner.notify()
     # approved clips are copied (with their metadata) to one folder: the hand-off to the upload side
     out = settings.data_dir / "approved"
     out.mkdir(exist_ok=True)
@@ -128,3 +143,38 @@ def review(cid: str, body: Review) -> dict:
         (out / f"{stem}.mp4").unlink(missing_ok=True)
         (out / f"{stem}.json").unlink(missing_ok=True)
     return {"ok": True}
+
+
+# ---------------------------------------------------------------- learning from reviews
+@app.get("/api/learning")
+def learning_status() -> dict:
+    return learner.status()
+
+
+@app.post("/api/learning/retrain")
+def learning_retrain() -> dict:
+    try:
+        return learner.retrain(force=True)
+    except Exception as e:
+        log.exception("manual retrain failed")
+        raise HTTPException(500, f"retrain failed: {e}")
+
+
+@app.post("/api/learning/activate")
+def learning_activate(body: Activate) -> dict:
+    try:
+        learner.activate(body.version)
+    except KeyError:
+        raise HTTPException(404, "no such model version")
+    except Exception as e:
+        raise HTTPException(400, f"that model cannot be used: {e}")
+    return {"active_version": learner.model().version}
+
+
+@app.post("/api/jobs/{jid}/rescore")
+def rescore(jid: str) -> dict:
+    if not store.get_job(jid):
+        raise HTTPException(404)
+    if manager.running(jid):
+        raise HTTPException(409, "job is still running")
+    return learner.rescore_job(jid)

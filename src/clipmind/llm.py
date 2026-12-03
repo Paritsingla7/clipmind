@@ -85,8 +85,13 @@ class MistralJudge:
             log.warning("LLM romanization failed: %s", e)
             return {}
 
-    def score_batch(self, cands: list[Candidate], channel: str, title: str) -> None:
-        """Fill llm_* fields in place. On any failure the candidates keep llm_score=None."""
+    def score_batch(self, cands: list[Candidate], channel: str, title: str,
+                    examples: list[dict] | None = None) -> None:
+        """Fill llm_* fields in place. On any failure the candidates keep llm_score=None.
+
+        `examples` are the reviewer's past verdicts (feedback.Learner.examples); without them the request is
+        exactly the original one.
+        """
         if not self.enabled or not cands:
             return
         items = []
@@ -94,6 +99,14 @@ class MistralJudge:
             items.append({"id": i, "language": c.language, "length_s": round(c.end_s - c.start_s),
                           "detector_signals": c.reasons, "transcript": c.transcript[:1500] or "(no speech)"})
         user = f"Stream: {title} (channel: {channel})\nClips:\n" + json.dumps(items, ensure_ascii=False)
+        if examples:
+            try:
+                user = ("The person reviewing these clips approved or rejected these earlier ones. Score the new "
+                        "clips the way THEY would, using the rubric as the baseline:\n"
+                        + json.dumps(examples, ensure_ascii=False)[:4000] + "\n\n" + user)
+            except (TypeError, ValueError) as e:
+                log.warning("could not add reviewer examples, judging without them: %s", e)
+                examples = None
         payload = {"model": self.s.score.llm_model, "temperature": 0.2, "max_tokens": 1400,
                    "response_format": {"type": "json_object"},
                    "messages": [{"role": "system", "content": RUBRIC}, {"role": "user", "content": user}]}
@@ -112,5 +125,6 @@ class MistralJudge:
                 c.llm_title = str(row.get("title", ""))[:90] or None
                 c.llm_reason = str(row.get("reason", ""))[:240] or None
                 c.llm_tags = [str(t).lstrip("#") for t in row.get("tags", [])][:4]
+                c.fewshot = bool(examples)
             except (KeyError, ValueError, IndexError):
                 continue
