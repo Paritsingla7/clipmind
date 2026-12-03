@@ -1,0 +1,14 @@
+services:
+  clipmind:
+    build: .
+    image: clipmind:latest
+    container_name: clipmind
+    ports:
+      - "127.0.0.1:8765:8765"
+    env_file:
+      - ../.env            # MISTRAL_API_KEY, ASSEMBLYAI_API_KEY
+    environment:
+      CLIPMIND_DATA_DIR: /data
+    volumes:
+      - ./data:/data
+    restart: unless-stopped
