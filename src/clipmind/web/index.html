@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>clipmind</title>
+<style>
+  :root { --bg:#0e0f12; --panel:#16181d; --line:#262a31; --text:#e8e9ec; --dim:#8b909a;
+          --accent:#c6f432; --keep:#3ddc84; --drop:#ff6b6b; --warn:#ffc94d; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--text); }
+  header { display:flex; align-items:center; gap:16px; padding:14px 22px; border-bottom:1px solid var(--line); }
+  header h1 { font-size:18px; margin:0; letter-spacing:.3px; }
+  header h1 b { color:var(--accent); }
+  header .cfg { color:var(--dim); font-size:12px; margin-left:auto; }
+  main { display:grid; grid-template-columns:340px 1fr; min-height:calc(100vh - 55px); }
+  aside { border-right:1px solid var(--line); padding:16px; overflow:auto; }
+  section { padding:18px 22px; overflow:auto; }
+  form { display:flex; flex-direction:column; gap:8px; margin-bottom:18px; }
+  input, select, button { font:inherit; color:var(--text); background:var(--panel); border:1px solid var(--line);
+          border-radius:8px; padding:8px 10px; }
+  button { cursor:pointer; }
+  button.primary { background:var(--accent); color:#111; border:0; font-weight:600; }
+  .row { display:flex; gap:8px; }
+  .job { padding:10px; border:1px solid var(--line); border-radius:10px; margin-bottom:8px; cursor:pointer; background:var(--panel); }
+  .job.sel { border-color:var(--accent); }
+  .job .t { font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .job .m { color:var(--dim); font-size:12px; margin-top:3px; }
+  .bar { height:4px; background:var(--line); border-radius:2px; margin-top:7px; overflow:hidden; }
+  .bar i { display:block; height:100%; background:var(--accent); }
+  .pill { display:inline-block; font-size:11px; padding:1px 7px; border-radius:20px; border:1px solid var(--line); color:var(--dim); margin-right:4px; }
+  .pill.live { color:#ff4d6d; border-color:#ff4d6d; }
+  .tabs { display:flex; gap:6px; margin:6px 0 16px; align-items:center; }
+  .tabs button.on { border-color:var(--accent); color:var(--accent); }
+  .tabs .sum { color:var(--dim); margin-left:auto; font-size:12px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(270px, 1fr)); gap:16px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; overflow:hidden; display:flex; flex-direction:column; }
+  .card.approved { border-color:var(--keep); }
+  .card.rejected { opacity:.5; }
+  .vid { aspect-ratio:9/16; background:#000; display:flex; align-items:center; justify-content:center; color:var(--dim); font-size:12px; text-align:center; padding:10px; }
+  .vid video { width:100%; height:100%; object-fit:contain; }
+  .body { padding:10px 12px 12px; display:flex; flex-direction:column; gap:6px; flex:1; }
+  .score { display:flex; align-items:baseline; gap:8px; }
+  .score .big { font-size:26px; font-weight:700; }
+  .score .sub { color:var(--dim); font-size:12px; }
+  .ttl { font-weight:600; }
+  .why { color:var(--dim); font-size:12px; }
+  .chips span { display:inline-block; font-size:11px; background:#1f232a; border-radius:6px; padding:2px 6px; margin:0 4px 4px 0; color:#b9bec8; }
+  details { font-size:12px; color:var(--dim); }
+  .acts { display:flex; gap:8px; margin-top:auto; }
+  .acts button { flex:1; }
+  .acts .ok.on { background:var(--keep); color:#111; border-color:var(--keep); }
+  .acts .no.on { background:var(--drop); color:#111; border-color:var(--drop); }
+  .empty { color:var(--dim); padding:40px; text-align:center; }
+  .err { color:var(--drop); }
+</style>
+</head>
+<body>
+<header><h1>clip<b>mind</b></h1><span class="cfg" id="cfg"></span></header>
+<main>
+  <aside>
+    <form id="f">
+      <input id="url" placeholder="YouTube stream URL (live or finished)" required>
+      <div class="row">
+        <select id="mode"><option value="auto">auto-detect</option><option value="vod">finished stream</option><option value="live">live</option></select>
+        <button class="primary" style="flex:1">Clip it</button>
+      </div>
+      <div id="ferr" class="err"></div>
+    </form>
+    <div id="jobs"></div>
+  </aside>
+  <section>
+    <div id="head"></div>
+    <div class="tabs" id="tabs" hidden>
+      <button data-f="keep" class="on">Above threshold</button>
+      <button data-f="all">All candidates</button>
+      <button data-f="approved">Approved</button>
+      <span class="sum" id="sum"></span>
+    </div>
+    <div class="grid" id="grid"><div class="empty">Paste a stream link on the left, or pick a job.</div></div>
+  </section>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+let sel = null, filt = 'keep', cfg = {}, lastSig = '';
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const mmss = s => `${Math.floor(s/3600) ? Math.floor(s/3600)+':' : ''}${String(Math.floor(s%3600/60)).padStart(2,'0')}:${String(Math.floor(s%60)).padStart(2,'0')}`;
+
+async function api(path, opt) { const r = await fetch(path, opt); if (!r.ok) throw new Error((await r.json()).detail || r.statusText); return r.json(); }
+
+$('#f').onsubmit = async e => {
+  e.preventDefault(); $('#ferr').textContent = '';
+  const btn = e.submitter; btn.disabled = true; btn.textContent = 'Starting…';
+  try { const j = await api('/api/jobs', {method:'POST', headers:{'content-type':'application/json'},
+        body: JSON.stringify({url: $('#url').value, mode: $('#mode').value})});
+        sel = j.id; $('#url').value = ''; refresh(); }
+  catch (err) { $('#ferr').textContent = err.message; }
+  btn.disabled = false; btn.textContent = 'Clip it';
+};
+$('#tabs').onclick = e => { const f = e.target.dataset.f; if (!f) return; filt = f; lastSig = '';
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.f === f)); loadClips(); };
+
+async function refresh() {
+  const jobs = await api('/api/jobs');
+  if (!sel && jobs.length) sel = jobs[0].id;
+  $('#jobs').innerHTML = jobs.map(j => `
+    <div class="job ${j.id === sel ? 'sel' : ''}" data-id="${j.id}">
+      <div class="t">${esc(j.title || j.url)}</div>
+      <div class="m"><span class="pill ${j.mode === 'live' ? 'live' : ''}">${j.mode === 'live' ? '● live' : 'finished'}</span>
+        <span class="pill">${esc(j.status)}</span> ${esc(j.channel || '')}</div>
+      <div class="m ${j.status === 'error' ? 'err' : ''}">${esc(j.message)}</div>
+      <div class="m">${j.n_kept} above threshold · ${j.n_candidates} candidates · ${j.n_approved} approved</div>
+      ${!j.running && j.mode === 'vod' && j.n_kept ? `<div class="row" style="margin-top:6px"><button data-rer="${j.id}">Re-render all</button>${j.n_rendered < j.n_kept ? `<button data-rer="${j.id}" data-missing="1">Render missing (${j.n_kept - j.n_rendered})</button>` : ''}</div>` : ''}
+      ${j.running ? `<div class="bar"><i style="width:${Math.round(j.progress*100)}%"></i></div>
+        <div class="row" style="margin-top:6px"><button data-stop="${j.id}">Stop</button></div>` : ''}
+    </div>`).join('') || '<div class="empty">No jobs yet.</div>';
+  document.querySelectorAll('.job').forEach(el => el.onclick = ev => {
+    if (ev.target.dataset.stop) { api(`/api/jobs/${ev.target.dataset.stop}/stop`, {method:'POST'}); return; }
+    if (ev.target.dataset.rer) { api(`/api/jobs/${ev.target.dataset.rer}/rerender${ev.target.dataset.missing ? '?only_missing=true' : ''}`, {method:'POST'}).then(refresh); return; }
+    sel = el.dataset.id; lastSig = ''; refresh(); });
+  const j = jobs.find(x => x.id === sel);
+  if (j) {
+    $('#head').innerHTML = `<h2 style="margin:0 0 4px;font-size:17px">${esc(j.title || j.url)}</h2>
+      <div class="why">${esc(j.channel || '')} · <a style="color:var(--accent)" href="${esc(j.url)}" target="_blank">source</a>
+      ${j.meta && j.meta.facecam !== undefined ? ' · layout: ' + (j.meta.facecam ? 'facecam below gameplay' : 'blurred background (no facecam found)') : ''}</div>`;
+    $('#tabs').hidden = false; loadClips();
+  }
+}
+
+async function loadClips() {
+  if (!sel) return;
+  const all = await api(`/api/jobs/${sel}/clips`);
+  const list = all.filter(c => filt === 'all' ? true : filt === 'approved' ? c.review === 'approved' : c.decision === 'keep');
+  $('#sum').textContent = `threshold ${cfg.threshold} · showing ${list.length} of ${all.length}`;
+  const sig = JSON.stringify(list.map(c => [c.id, c.review, c.has_video, c.final_score]));
+  if (sig === lastSig) return; lastSig = sig;
+  $('#grid').innerHTML = list.map(card).join('') || `<div class="empty">Nothing here yet.</div>`;
+}
+
+function card(c) {
+  const r = (c.data && c.data.reasons) || [];
+  const col = c.final_score >= cfg.threshold ? 'var(--keep)' : c.final_score >= cfg.threshold - 1.5 ? 'var(--warn)' : 'var(--drop)';
+  return `<div class="card ${c.review}">
+    <div class="vid">${c.has_video ? `<video src="/api/clips/${c.id}/video" controls preload="metadata"></video>`
+        : (c.decision === 'keep' ? 'rendering…' : 'below threshold, not rendered')}</div>
+    <div class="body">
+      <div class="score"><span class="big" style="color:${col}">${(c.final_score ?? 0).toFixed(1)}</span>
+        <span class="sub">signals ${(+c.signal_score).toFixed(1)} · AI ${c.llm_score == null ? '–' : (+c.llm_score).toFixed(1)} · at ${mmss(c.peak_s)}</span></div>
+      <div class="ttl">${esc(c.title || '(no title)')}</div>
+      <div class="why">${esc(c.reason || '')}</div>
+      <div class="chips">${r.map(x => `<span>${esc(x)}</span>`).join('')}${(c.tags || []).map(t => `<span>#${esc(t)}</span>`).join('')}</div>
+      <details><summary>transcript (${esc(c.language || '?')})</summary>${esc(c.transcript || '(no speech)')}</details>
+      <div class="acts">
+        <button class="ok ${c.review === 'approved' ? 'on' : ''}" onclick="rev('${c.id}','${c.review === 'approved' ? 'pending' : 'approved'}')">Approve</button>
+        <button class="no ${c.review === 'rejected' ? 'on' : ''}" onclick="rev('${c.id}','${c.review === 'rejected' ? 'pending' : 'rejected'}')">Reject</button>
+      </div>
+    </div></div>`;
+}
+async function rev(id, v) { await api(`/api/clips/${id}/review`, {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({review: v})}); lastSig=''; loadClips(); refresh(); }
+
+(async () => {
+  cfg = await api('/api/settings');
+  $('#cfg').textContent = `threshold ${cfg.threshold}/10 · speech: ${cfg.transcriber}${cfg.assemblyai ? '' : ' (no key)'} · judge: ${cfg.llm_model}${cfg.mistral ? '' : ' (no key)'}`;
+  refresh(); setInterval(refresh, 4000);
+})();
+</script>
+</body>
+</html>
