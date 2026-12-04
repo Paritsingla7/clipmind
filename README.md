@@ -2,7 +2,26 @@
 
 Give it a YouTube stream link, live or finished. It finds the moments worth clipping, scores each one 0–10, renders the ones above the threshold as vertical Shorts with captions, and shows them on a review page where you approve or reject them.
 
-## Getting started
+## Download
+
+Get the latest version from the **[Releases page](https://github.com/Paritsingla7/clipmind/releases/latest)**:
+
+- **Windows:** `clipmind-<version>-windows.zip`.
+  1. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and start it once.
+  2. Unzip, then double-click **`start.bat`**.
+
+  It adds a clipmind icon to the Desktop and the Start menu.
+- **Linux:** `clipmind-<version>-linux.tar.gz`. Needs Python 3.11–3.14, ffmpeg and Node.js.
+  1. Unpack it and run **`./install.sh`**.
+  2. Open **clipmind** from your app launcher.
+
+  No Docker needed. To update, run the new `install.sh`. To remove, run `~/.local/share/clipmind/uninstall.sh`.
+
+clipmind opens in its own window. Closing the window stops it. Then paste your two free API keys on **Settings → Speech & AI**.
+
+Making a release: `git tag v0.2.0 && git push origin v0.2.0`. GitHub then builds the Docker image and both packages, tests them, and publishes them (`.github/workflows/release.yml`, `packaging/`).
+
+## Getting started (from source)
 
 You need two API keys. Both have a free tier that is enough to start:
 - **Mistral** ([console.mistral.ai/api-keys](https://console.mistral.ai/api-keys)) judges clips and writes titles;
