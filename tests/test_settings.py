@@ -199,6 +199,8 @@ def test_api_save_and_errors(tmp_path, monkeypatch):
     app_mod = importlib.import_module("clipmind.app")
     client = TestClient(app_mod.app)
     assert client.get("/settings").status_code == 200 and client.get("/static/app.css").status_code == 200
+    assert client.get("/favicon.ico").headers["content-type"] == "image/png"          # app icon (window, taskbar)
+    assert 'href="/static/icon.svg"' in client.get("/").text and client.get("/static/icon.svg").status_code == 200
     assert len(client.get("/api/config").json()["fields"]) == len(FIELDS)
     r = client.post("/api/config", json={"changes": {"score.threshold": 42}})
     assert r.status_code == 422 and "score.threshold" in r.json()["detail"]["errors"]

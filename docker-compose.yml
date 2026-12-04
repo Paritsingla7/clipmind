@@ -7,7 +7,7 @@ services:
     # 1000 is the usual first user on Linux; if `id -u` says otherwise: CLIPMIND_UID=$(id -u) CLIPMIND_GID=$(id -g) docker compose up -d
     user: "${CLIPMIND_UID:-1000}:${CLIPMIND_GID:-1000}"
     ports:
-      - "127.0.0.1:8765:8765"   # open http://127.0.0.1:8765
+      - "127.0.0.1:${CLIPMIND_HOST_PORT:-8765}:8765"   # open http://127.0.0.1:8765 (another port: set CLIPMIND_HOST_PORT)
     # API keys: paste them on the Settings page (saved to ./data/.env), or put them in ./data/.env yourself
     environment:
       CLIPMIND_DATA_DIR: /data

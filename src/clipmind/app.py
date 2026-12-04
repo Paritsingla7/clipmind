@@ -68,6 +68,11 @@ def index() -> str:
     return (WEB / "index.html").read_text(encoding="utf-8")
 
 
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon() -> FileResponse:
+    return FileResponse(WEB / "icon.png", media_type="image/png")
+
+
 @app.get("/settings", response_class=HTMLResponse)
 def settings_page() -> str:
     return (WEB / "settings.html").read_text(encoding="utf-8")
