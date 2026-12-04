@@ -2,8 +2,8 @@
 from __future__ import annotations
 
 import csv
-import random
 import logging
+import random
 import shutil
 import subprocess
 import sys

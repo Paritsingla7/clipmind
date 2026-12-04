@@ -40,8 +40,8 @@ def _tokens(s: str) -> list[str]:
 
 # words that limit ads/reach or make claims about a real person; other options are preferred over them
 RISKY = re.compile(r"\b(sex\w*|porn\w*|nude\w*|weed|ganja|drugs?|cocaine|\w*f+u+c*k\w*|fking|fuking|\w*sh[i1]t\w*|"
-                   r"\w*bitch\w*|chutiy\w*|madarch\w*|bhenchod|bc|mc|gaand\w*|randi|ass|asses|asshole\w*|dumbass\w*)\b", re.I)
-FILLER = re.compile(r"\b(viral|epic)\b", re.I)
+                   r"\w*bitch\w*|chutiy\w*|madarch\w*|bhenchod|bc|mc|gaand\w*|randi|ass|asses|asshole\w*|dumbass\w*)\b", re.IGNORECASE)
+FILLER = re.compile(r"\b(viral|epic)\b", re.IGNORECASE)
 QUOTES = "'‘’\"“”"
 
 

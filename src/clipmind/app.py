@@ -9,9 +9,8 @@ from typing import Any
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse
-from pydantic import BaseModel
-
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 
 from . import feedback, llm, sources
 from .config import REASONS, Settings

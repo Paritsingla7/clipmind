@@ -35,6 +35,11 @@ pythonpath = ["src"]
 line-length = 120
 target-version = "py312"
 
+[tool.ruff.lint]
+# broad `except Exception` is deliberate here: each one logs and falls back so one bad clip,
+# chat hiccup or API error never takes a job (or the app) down
+ignore = ["BLE001"]
+
 [tool.mypy]
 python_version = "3.12"
 ignore_missing_imports = true

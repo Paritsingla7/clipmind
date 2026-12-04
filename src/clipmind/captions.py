@@ -21,7 +21,7 @@ def _clean(text: str) -> str:
     return re.sub(r"[{}\\]", "", text)
 
 
-_VOWEL = re.compile(r"[aeiouy]", re.I)
+_VOWEL = re.compile(r"[aeiouy]", re.IGNORECASE)
 
 
 def plausible(word: str) -> bool:

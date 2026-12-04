@@ -6,7 +6,7 @@ import logging
 import re
 import threading
 import time
-from typing import Callable
+from collections.abc import Callable
 
 import httpx
 
@@ -73,7 +73,7 @@ class LiveChatReader(threading.Thread):
             html = cl.get("https://www.youtube.com/live_chat", params={"is_popout": 1, "v": self.video_id}).text
             key = re.search(r'"INNERTUBE_API_KEY":"([^"]+)"', html)
             ver = re.search(r'"INNERTUBE_CLIENT_VERSION":"([^"]+)"', html)
-            m = re.search(r'(?:window\["ytInitialData"\]|var ytInitialData)\s*=\s*(\{.+?\});\s*</script>', html, re.S)
+            m = re.search(r'(?:window\["ytInitialData"\]|var ytInitialData)\s*=\s*(\{.+?\});\s*</script>', html, re.DOTALL)
             if not (key and m):
                 raise RuntimeError("live chat page did not contain chat data (chat disabled or members-only?)")
             data = json.loads(m.group(1))

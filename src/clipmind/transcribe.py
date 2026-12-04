@@ -87,9 +87,9 @@ def transcribe_candidates(cands: list[Candidate], pcm, settings, lang_hint: str 
     Returns the backend that produced the words.
     """
     from . import stt_assemblyai
-    if settings.transcriber == "assemblyai" and settings.assemblyai_api_key:
-        if stt_assemblyai.transcribe_all(cands, pcm, settings.assemblyai_api_key, lang_hint):
-            return "assemblyai"
+    if (settings.transcriber == "assemblyai" and settings.assemblyai_api_key
+            and stt_assemblyai.transcribe_all(cands, pcm, settings.assemblyai_api_key, lang_hint)):
+        return "assemblyai"
     for c in cands:
         transcribe_candidate(c, pcm, settings.whisper, lang_hint)
     free_model()

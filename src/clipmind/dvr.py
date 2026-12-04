@@ -23,7 +23,7 @@ log = logging.getLogger(__name__)
 
 def _probe_start(path: Path) -> float:
     out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=start_time", "-of", "csv=p=0", str(path)],
-                         capture_output=True, text=True).stdout.strip()
+                         capture_output=True, text=True, check=False).stdout.strip()
     try:
         return float(out)
     except ValueError:
