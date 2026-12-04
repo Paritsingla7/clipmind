@@ -1,7 +1,7 @@
 """Plain data shapes shared across the pipeline."""
 from __future__ import annotations
 
-from dataclasses import dataclass, field, asdict
+from dataclasses import asdict, dataclass, field
 from typing import Any
 
 

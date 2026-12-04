@@ -2,7 +2,7 @@
 name = "clipmind"
 version = "0.1.0"
 description = "Clip, score and shortlist moments from live or finished streams"
-requires-python = ">=3.11,<3.14"
+requires-python = ">=3.11,<3.15"
 dependencies = [
   "faster-whisper>=1.1",
   "yt-dlp>=2026.1.1",
@@ -34,6 +34,11 @@ pythonpath = ["src"]
 [tool.ruff]
 line-length = 120
 target-version = "py312"
+
+[tool.ruff.lint]
+# broad `except Exception` is deliberate here: each one logs and falls back so one bad clip,
+# chat hiccup or API error never takes a job (or the app) down
+ignore = ["BLE001"]
 
 [tool.mypy]
 python_version = "3.12"

@@ -8,7 +8,7 @@ import numpy as np
 HYPE = re.compile(
     r"\b(clip it|clip that|clip|lol+|lmao+|lmfao|omg+|wtf+|bruh+|pog+|poggers|kekw|lul|"
     r"no way|insane|crazy|let'?s go+|w+tf|sheesh|holy|dead|rip|haha+|hahaha+|"
-    r"bhai+|are+ bhai|kya baat|pagal|zabardast|jabardast|mast|op|gg)\b", re.I)
+    r"bhai+|are+ bhai|kya baat|pagal|zabardast|jabardast|mast|op|gg)\b", re.IGNORECASE)
 EMOJI = re.compile("[\U0001F600-\U0001F64F\U0001F300-\U0001F5FF\U0001F900-\U0001F9FF\U0001FA70-\U0001FAFF]")
 
 

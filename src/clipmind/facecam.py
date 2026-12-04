@@ -13,7 +13,6 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-
 # webcam faces measured on real streams: 3.8-8.4% of the frame width; a "starting soon" portrait: 24%
 MAX_FACE_FRAC = 0.15  # default for settings.facecam.max_face_frac
 
@@ -41,7 +40,7 @@ def _sample_frames(video: Path, n: int = 8, scale_w: int = 960) -> list[np.ndarr
         raw = subprocess.run(
             ["ffmpeg", "-v", "error", "-ss", f"{t:.2f}", "-i", str(video), "-frames:v", "1",
              "-vf", f"scale={scale_w}:-2", "-f", "image2pipe", "-vcodec", "png", "-"],
-            capture_output=True).stdout
+            capture_output=True, check=False).stdout
         if raw:
             img = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_COLOR)
             if img is not None:
@@ -68,7 +67,7 @@ def _cluster(hits: list[tuple[float, float, float, float]], tol: float) -> list[
     return best
 
 
-def _persistent_edges(frames: list[np.ndarray]) -> np.ndarray:
+def _persistent_edges(frames: list[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
     """Median edge strength over time: overlay borders stay, moving gameplay edges average out."""
     mags = []
     for img in frames:
@@ -93,7 +92,8 @@ def _find_edge(profile: np.ndarray, start: int, stop: int, floor: float) -> int 
 def _face_cluster(frames: list[np.ndarray]) -> list[tuple[float, float, float, float]]:
     """Face detections that stay in the same place across frames (the biggest such group)."""
     fw = frames[0].shape[1]
-    cascade = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
+    cascade = cv2.CascadeClassifier(cv2.data.haarcascades +  # type: ignore[attr-defined]
+                                     "haarcascade_frontalface_default.xml")
     hits: list[tuple[float, float, float, float]] = []
     for img in frames:
         gray = cv2.equalizeHist(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY))
@@ -156,7 +156,8 @@ def detect_facecam(video: Path, min_hits_ratio: float = 0.5,
         x0 = float(np.clip(cx - bw / 2, 0, fw - bw))
         y0 = float(np.clip(cy - bh / 2, 0, fh - bh))
     k = sw / fw
-    even = lambda v: int(round(v * k / 2) * 2)  # noqa: E731
+    def even(v: float) -> int:
+        return int(round(v * k / 2) * 2)
     box = Box(even(x0), even(y0), even(bw), even(bh))
     box.x, box.y = max(0, min(box.x, sw - box.w)), max(0, min(box.y, sh - box.h))
     box.face_cx, box.face_cy = round(float(cx * k - box.x), 1), round(float(cy * k - box.y), 1)  # JSON-safe

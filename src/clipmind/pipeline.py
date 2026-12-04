@@ -6,8 +6,8 @@ import logging
 import shutil
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable
 
 from . import captions, detect, feedback, render, romanize, score, sources, titles, transcribe
 from .audio_store import WavPcm

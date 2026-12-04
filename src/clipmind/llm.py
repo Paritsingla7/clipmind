@@ -74,7 +74,7 @@ class MistralJudge:
                    "response_format": {"type": "json_object"},
                    "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
         text = self._post(payload)["choices"][0]["message"]["content"]
-        return json.loads(re.sub(r"^```(?:json)?|```$", "", text.strip(), flags=re.M).strip())
+        return json.loads(re.sub(r"^```(?:json)?|```$", "", text.strip(), flags=re.MULTILINE).strip())
 
     def romanize_words(self, words: list[str]) -> dict[str, str]:
         """Devanagari -> casual Roman Hinglish spelling, as used in YouTube comments."""
@@ -89,7 +89,7 @@ class MistralJudge:
         try:
             data = self._post(payload)
             text = data["choices"][0]["message"]["content"]
-            m = json.loads(re.sub(r"^```(?:json)?|```$", "", text.strip(), flags=re.M).strip()).get("map", {})
+            m = json.loads(re.sub(r"^```(?:json)?|```$", "", text.strip(), flags=re.MULTILINE).strip()).get("map", {})
             return {k: str(v).strip() for k, v in m.items() if isinstance(v, (str, int)) and str(v).strip()}
         except Exception as e:
             log.warning("LLM romanization failed: %s", e)
@@ -123,7 +123,7 @@ class MistralJudge:
         try:
             data = self._post(payload)
             text = data["choices"][0]["message"]["content"]
-            text = re.sub(r"^```(?:json)?|```$", "", text.strip(), flags=re.M).strip()
+            text = re.sub(r"^```(?:json)?|```$", "", text.strip(), flags=re.MULTILINE).strip()
             parsed = json.loads(text)
         except Exception as e:
             # broken/truncated JSON or a timeout: smaller requests usually succeed, so split and retry

@@ -1,6 +1,7 @@
 """Live catch-up: moments from the already-aired part are found, stored in stream time and rendered from the DVR."""
 import subprocess
 import threading
+from typing import ClassVar
 
 import numpy as np
 import pytest
@@ -16,7 +17,7 @@ SHOUT_AT = 600        # seconds into the window
 
 
 class FakeDvr:
-    sections: list = []
+    sections: ClassVar[list] = []
 
     def __init__(self, url, max_height, workers=8):
         pass
@@ -115,7 +116,9 @@ def test_shift_moves_all_times():
 
 def test_facecam_box_is_json_safe():
     import json
+
     import numpy as np
+
     from clipmind.facecam import Box
     b = Box(1, 2, 3, 4)
     b.face_cx, b.face_cy = round(float(np.float64(1.234)), 1), round(float(np.float64(2.0)), 1)

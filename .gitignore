@@ -1,5 +1,6 @@
 .venv/
-data/
+/data/*
+!/data/.gitkeep
 __pycache__/
 .pytest_cache/
 .env

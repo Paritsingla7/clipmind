@@ -7,6 +7,7 @@ See docs/settings.md.
 """
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any, Literal
 
@@ -14,7 +15,11 @@ from pydantic import BaseModel, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROOT = Path(__file__).resolve().parents[2]  # .../clipmind
-PARENT_ENV = ROOT.parent / ".env"  # shared secrets file one level up (holds the API keys)
+PARENT_ENV = ROOT.parent / ".env"  # older layout: a shared .env one level up, still read if it exists
+# where API keys pasted on the Settings page are written: .env in this folder, or CLIPMIND_KEYS_FILE (Docker: /data/.env)
+KEYS_FILE = Path(os.environ.get("CLIPMIND_KEYS_FILE") or ROOT / ".env").expanduser()
+ENV_FILES = list(dict.fromkeys([PARENT_ENV, ROOT / ".env", KEYS_FILE]))  # later files win
+IN_DOCKER = Path("/.dockerenv").exists() or os.environ.get("CLIPMIND_IN_DOCKER") == "1"
 
 # reject reasons offered on a clip card ("" = no reason given)
 REASONS = ["", "boring", "needs_context", "bad_cut", "bad_captions", "duplicate"]
@@ -56,9 +61,10 @@ def opt(default: Any, label: str, help: str, *, group: str | None = None, advanc
     complement: path of a field that must add up to 1 with this one (the page keeps them paired).
     choices: allowed items for a list field (shown as checkboxes).
     """
-    extra = {k: v for k, v in dict(group=group, advanced=advanced, unit=unit, restart=restart, secret=secret,
-                                     readonly=readonly, kind=kind, step=step, complement=complement,
-                                     choices=choices).items() if v not in (None, False, "")}
+    meta: dict[str, Any] = {"group": group, "advanced": advanced, "unit": unit, "restart": restart, "secret": secret,
+                            "readonly": readonly, "kind": kind, "step": step, "complement": complement,
+                            "choices": choices}
+    extra: dict[str, Any] = {k: v for k, v in meta.items() if v not in (None, False, "")}
     return Field(default, title=label, description=help, ge=ge, le=le, json_schema_extra=extra, **kw)
 
 
@@ -337,7 +343,7 @@ class WhisperSettings(BaseModel):
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_prefix="CLIPMIND_", env_file=(str(PARENT_ENV), str(ROOT / ".env")),
+        env_prefix="CLIPMIND_", env_file=tuple(str(p) for p in ENV_FILES),
         env_nested_delimiter="__", extra="ignore",
     )
 

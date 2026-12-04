@@ -42,7 +42,7 @@ def audio_excess_db(db: np.ndarray, baseline_s: float, window_s: float,
         return db
     base = rolling_baseline(db, int(baseline_s / window_s))
     excess = np.clip(db - base, 0, None)
-    k = max(1, int(round(min_sustain_s / window_s)))
+    k = max(1, round(min_sustain_s / window_s))
     if k > 1:  # require the jump to hold for k windows
         kernel = np.ones(k)
         sustained = np.convolve((excess > 0).astype(float), kernel, mode="same") >= k

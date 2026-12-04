@@ -35,8 +35,11 @@ Two settings (`max_workdir_gb`, `keep_source_hours`) were never read by anything
    are atomic and keep the previous file as `settings.json.bak`. If the file is unreadable or invalid, the app still
    starts on defaults and the page shows the problem.
 6. **Secrets stay secret.** API keys are write-only on the page: it shows *set / not set* and offers a **Test** button
-   that makes a cheap authenticated call. Keys are written to the existing `.env` (mode 600), never into
-   `settings.json` and never returned by the API.
+   that makes a cheap authenticated call. A key is written to the `.env` that already defines it, else to
+   the keys file: `.env` in the app folder, or `CLIPMIND_KEYS_FILE` (Docker sets `/data/.env`, so keys survive
+   rebuilds). Mode 600, never into `settings.json`, never returned by the API. `.env` files read, later wins: the
+   older shared `../.env`, `./.env`, the keys file.
+7. **Docker-aware.** Settings that cannot work in a container (browser cookies) carry a warning on the page there.
 
 ## Structure (groups on the page)
 

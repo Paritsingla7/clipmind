@@ -2,22 +2,44 @@
 
 Give it a YouTube stream link, live or finished. It finds the moments worth clipping, scores each one 0–10, renders the ones above the threshold as vertical Shorts with captions, and shows them on a review page where you approve or reject them.
 
-## Run it
+## Getting started
+
+You need two API keys. Both have a free tier that is enough to start:
+- **Mistral** ([console.mistral.ai/api-keys](https://console.mistral.ai/api-keys)) judges clips and writes titles;
+- **AssemblyAI** ([assemblyai.com/dashboard](https://www.assemblyai.com/dashboard/api-keys)) does speech-to-text.
+
+Then pick one of the two ways below and open **http://127.0.0.1:8765**. Go to **Settings → Speech & AI**, paste both keys, and press **Test** on each. Paste a YouTube stream link on the Clips page to start.
+
+### Option A: Docker (easiest, Windows / Mac / Linux)
+
+Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) (Linux: Docker Engine with the compose plugin), then:
 
 ```bash
+git clone https://github.com/Paritsingla7/clipmind.git
 cd clipmind
+docker compose up -d --build        # first build takes a few minutes
+```
+
+- Everything the app keeps (clips, database, settings, your keys in `data/.env`) is in the `data` folder next to it, so it survives rebuilds.
+- Update: `git pull` then `docker compose up -d --build`. Stop: `docker compose down`. Logs: `docker compose logs -f`.
+- On Linux the container runs as user 1000 so the files in `data` belong to you. If `id -u` prints something else, start it with `CLIPMIND_UID=$(id -u) CLIPMIND_GID=$(id -g) docker compose up -d --build`.
+- The image runs on the CPU. That is fine: speech-to-text runs on AssemblyAI, and rendering uses ffmpeg on the CPU.
+
+### Option B: run it directly (Linux / Mac)
+
+Needs **Python 3.11–3.14**, **ffmpeg** and **Node.js** (YouTube downloads need Node to solve YouTube's JavaScript checks).
+
+```bash
+# Arch: sudo pacman -S ffmpeg nodejs   Ubuntu/Debian: sudo apt install ffmpeg nodejs   Mac: brew install ffmpeg node
+git clone https://github.com/Paritsingla7/clipmind.git
+cd clipmind
+python3 -m venv .venv
+.venv/bin/pip install -e .                  # NVIDIA GPU for local Whisper: -e '.[gpu]'
 .venv/bin/python -m clipmind serve          # web app on http://127.0.0.1:8765
 .venv/bin/python -m clipmind run <url>      # one stream, no UI, prints the scored clips
 ```
 
-You can also run it in Docker: `docker compose up -d --build`. The image is CPU-only, with Python, ffmpeg and node, and stores its data in `./data`.
-
-The API keys are read from `../.env`, the file that sits next to this folder:
-
-```
-MISTRAL_API_KEY=...       # judge + titles + Hinglish romanization
-ASSEMBLYAI_API_KEY=...    # speech-to-text with word timings
-```
+Keys pasted on the Settings page are saved to `.env` in this folder (mode 600, never committed). You can also copy `.env.example` to `.env` and fill it in. On Windows, use Option A.
 
 ## How it decides
 
@@ -89,13 +111,13 @@ Basic settings are shown by default; tick **Show advanced settings** for the res
 
 - **Saving** checks the whole set first (ranges, weights that must add up to 1, title lengths, Shorts length). A bad value is marked in red and nothing is saved.
 - **When changes apply:** new jobs use the saved settings, and jobs already running keep the ones they started with. Only the listen address and port need a restart; the page says so.
-- **Where things are stored:** saved values go to `data/settings.json`, holding only what you changed; the previous version is kept as `settings.json.bak`. API keys go to your `.env` file (mode 600) and are never shown again. If the file is broken, the app still starts on defaults and says which values it skipped.
+- **Where things are stored:** saved values go to `data/settings.json`, holding only what you changed; the previous version is kept as `settings.json.bak`. API keys go to `.env` in the app folder (`data/.env` in Docker), mode 600, and are never shown again. If the file is broken, the app still starts on defaults and says which values it skipped.
 - **Environment:** every setting can also be set through the environment, using `__` for nested settings, for example `CLIPMIND_SCORE__THRESHOLD=7` or `CLIPMIND_LIVE__CATCHUP=false`. The page marks those values **env**, and a value saved on the page wins.
 - **Adding a setting:** add one annotated field to `src/clipmind/config.py` and it appears on the page, validated. A test fails if it has no label, help text or group. Design: `docs/settings.md`.
 
 ## If YouTube says "confirm you're not a bot"
 
-Many clip downloads in a row can trigger YouTube's bot check. The app pauses between clips and waits it out (1, 3, then 7 minutes). Any clips still missing can be fixed with the **Render missing** button. If the check keeps happening, set **Settings → Downloads → Use browser cookies** to download with your logged-in browser session. This is off by default because it uses your Google account.
+Many clip downloads in a row can trigger YouTube's bot check. The app pauses between clips and waits it out (1, 3, then 7 minutes). Any clips still missing can be fixed with the **Render missing** button. If the check keeps happening, set **Settings → Downloads → Use browser cookies** to download with your logged-in browser session. This is off by default because it uses your Google account, and it does not work in Docker, which cannot see your browser.
 
 ## Free-tier limits this is built around
 

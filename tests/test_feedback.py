@@ -125,7 +125,7 @@ def test_render_problems_are_not_learned(tmp_path):
     add_labeled(store, job, cand(8, 8), "rejected", "bad_cut")
     add_labeled(store, job, cand(8, 8), "rejected", "boring")
     add_labeled(store, job, cand(8, 8), "approved")
-    X, y, _, _ = feedback.Learner(store, s).dataset()
+    _X, y, _, _ = feedback.Learner(store, s).dataset()
     assert len(y) == 2 and sorted(y) == [0.0, 1.0]
 
 

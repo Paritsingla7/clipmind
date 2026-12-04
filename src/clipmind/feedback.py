@@ -203,7 +203,8 @@ def cross_validate(X: np.ndarray, y: np.ndarray, channels: list[str], prior: Mod
             z[te] = [m.z(X[i], channels[i]) for i in np.flatnonzero(te)]
         learned.append(_metrics(y, z))
         rule.append(_metrics(y, np.array([prior.z(x) for x in X])))
-    avg = lambda ms: {k: round(float(np.mean([m[k] for m in ms])), 4) for k in ms[0]}  # noqa: E731
+    def avg(ms: list[dict]) -> dict:
+        return {k: round(float(np.mean([m[k] for m in ms])), 4) for k in ms[0]}
     return {"learned": avg(learned), "rule": avg(rule)}
 
 
@@ -294,7 +295,7 @@ class Learner:
         try:
             self.retrain()
         except Exception as e:  # the learner must never take the app down
-            log.exception("retrain failed: %s", e)
+            log.exception("retrain failed")
             self.last_result = {"outcome": "error", "detail": str(e)[:200]}
 
     def retrain(self, force: bool = False) -> dict[str, Any]:
