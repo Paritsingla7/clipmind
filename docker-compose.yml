@@ -3,10 +3,12 @@ services:
     build: .
     image: clipmind:latest
     container_name: clipmind
+    # run as your user so files in ./data (clips, approved/, keys) belong to you, not root.
+    # 1000 is the usual first user on Linux; if `id -u` says otherwise: CLIPMIND_UID=$(id -u) CLIPMIND_GID=$(id -g) docker compose up -d
+    user: "${CLIPMIND_UID:-1000}:${CLIPMIND_GID:-1000}"
     ports:
-      - "127.0.0.1:8765:8765"
-    env_file:
-      - ../.env            # MISTRAL_API_KEY, ASSEMBLYAI_API_KEY
+      - "127.0.0.1:8765:8765"   # open http://127.0.0.1:8765
+    # API keys: paste them on the Settings page (saved to ./data/.env), or put them in ./data/.env yourself
     environment:
       CLIPMIND_DATA_DIR: /data
     volumes:

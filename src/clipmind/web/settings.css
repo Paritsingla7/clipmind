@@ -23,6 +23,7 @@ main.settings aside { position:sticky; top:0; height:calc(100vh - 55px); display
 .field.wide .ctl { grid-column:1; grid-row:auto; }
 .field.changed { box-shadow:inset 3px 0 0 var(--accent); padding-left:10px; }
 .field.bad { box-shadow:inset 3px 0 0 var(--drop); padding-left:10px; }
+.field .fnote { color:var(--warn); font-size:12px; grid-column:1; }
 .field .ferr { color:var(--drop); font-size:12px; grid-column:1 / -1; }
 .field .meta { font-size:11.5px; color:var(--dim); display:flex; gap:8px; align-items:center; grid-column:1; }
 .field .meta button { font-size:11px; padding:1px 8px; }

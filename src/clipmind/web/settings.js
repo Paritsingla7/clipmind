@@ -108,7 +108,7 @@ function fieldInner(f) {
     meta = bits.length ? `<div class="meta">${bits.join(' · ')}</div>` : '';
   }
   return `<div class="name">${esc(f.label)} ${badges}</div>
-    <div class="help">${esc(f.help)}</div>${meta}
+    <div class="help">${esc(f.help)}</div>${f.note ? `<div class="fnote">${esc(f.note)}</div>` : ''}${meta}
     <div class="ctl">${control(f)}</div>
     ${errors[f.path] ? `<div class="ferr">${esc(errors[f.path])}</div>` : ''}`;
 }

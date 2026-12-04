@@ -179,6 +179,7 @@ def test_secret_goes_to_the_env_file_not_settings_json(cs, tmp_path, monkeypatch
     env = tmp_path / "secrets.env"
     env.write_text("OTHER=1\n")
     monkeypatch.setattr(settings_store, "_env_files", lambda: [env])
+    monkeypatch.setattr(settings_store, "_keys_file", lambda: env)
     monkeypatch.delenv("ASSEMBLYAI_API_KEY", raising=False)
     assert cs.set_secret("assemblyai_api_key", "abc123")["ok"]
     assert "ASSEMBLYAI_API_KEY=abc123" in env.read_text() and not cs.path.exists()
@@ -191,6 +192,7 @@ def test_secret_goes_to_the_env_file_not_settings_json(cs, tmp_path, monkeypatch
 def test_api_save_and_errors(tmp_path, monkeypatch):
     import importlib
     import sys
+
     from fastapi.testclient import TestClient
     monkeypatch.setenv("CLIPMIND_DATA_DIR", str(tmp_path))
     sys.modules.pop("clipmind.app", None)
@@ -205,3 +207,23 @@ def test_api_save_and_errors(tmp_path, monkeypatch):
     assert client.get("/api/settings").json()["threshold"] == 7
     assert app_mod.learner.s.score.threshold == 7                             # shared learner was told
     sys.modules.pop("clipmind.app", None)
+
+
+def test_new_key_goes_to_the_keys_file_existing_key_stays_where_it_is(tmp_path, monkeypatch):
+    legacy, keys = tmp_path / "parent.env", tmp_path / "data" / ".env"     # keys folder does not exist yet
+    legacy.write_text("MISTRAL_API_KEY=old\n")
+    monkeypatch.setattr(settings_store, "_env_files", lambda: [legacy, keys])
+    monkeypatch.setattr(settings_store, "_keys_file", lambda: keys)
+    assert settings_store.env_file_for("MISTRAL_API_KEY") == legacy         # an existing setup keeps working
+    assert settings_store.env_file_for("ASSEMBLYAI_API_KEY") == keys        # a fresh setup writes here
+    write_env_var(keys, "ASSEMBLYAI_API_KEY", "k1")
+    assert keys.read_text() == "ASSEMBLYAI_API_KEY=k1\n"
+
+
+def test_docker_note_only_inside_docker(cs, monkeypatch):
+    def note():
+        return {f["path"]: f for f in cs.schema()["fields"]}["downloads.cookies_from_browser"].get("note")
+    monkeypatch.setattr(settings_store, "IN_DOCKER", False)
+    assert note() is None
+    monkeypatch.setattr(settings_store, "IN_DOCKER", True)
+    assert "Docker" in note()

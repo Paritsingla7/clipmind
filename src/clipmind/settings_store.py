@@ -25,7 +25,7 @@ import httpx
 from pydantic import BaseModel, ValidationError
 from pydantic.fields import FieldInfo
 
-from .config import GROUP_HELP, GROUPS, PARENT_ENV, ROOT, Settings
+from .config import ENV_FILES, GROUP_HELP, GROUPS, IN_DOCKER, KEYS_FILE, Settings
 
 log = logging.getLogger(__name__)
 
@@ -112,17 +112,28 @@ def _limits(f: FieldInfo) -> dict[str, Any]:
     return out
 
 
+# settings that behave differently inside the Docker container
+DOCKER_NOTES = {
+    "downloads.cookies_from_browser": "Running in Docker: the container cannot see your browser, so this does "
+                                      "nothing here. Run the app without Docker if you need it.",
+}
+
+
 # ---------------------------------------------------------------- .env secrets
 def _env_files() -> list[Path]:
-    return [PARENT_ENV, ROOT / ".env"]
+    return list(ENV_FILES)
+
+
+def _keys_file() -> Path:
+    return KEYS_FILE
 
 
 def env_file_for(var: str) -> Path:
-    """The .env file that defines `var` (the later file wins, as in pydantic-settings), else the first that exists."""
+    """The .env file that defines `var` (the later file wins, as in pydantic-settings), else the keys file."""
     for p in reversed(_env_files()):
         if p.exists() and any(_is_var_line(line, var) for line in p.read_text(encoding="utf-8").splitlines()):
             return p
-    return next((p for p in _env_files() if p.exists()), ROOT / ".env")
+    return _keys_file()
 
 
 def _is_var_line(line: str, var: str) -> bool:
@@ -137,6 +148,7 @@ def write_env_var(path: Path, var: str, value: str) -> None:
     kept = [ln for ln in lines if not _is_var_line(ln, var)]
     if value:
         kept.append(f"{var}={value}")
+    path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as fh:
@@ -254,6 +266,8 @@ class SettingsStore:
                 item.update(value=cur.get(path), default=defaults.get(path), env=base.get(path),
                             source="saved" if path in self.saved else
                             ("env" if base.get(path) != defaults.get(path) else "default"))
+            if IN_DOCKER and path in DOCKER_NOTES:
+                item["note"] = DOCKER_NOTES[path]
             fields.append(item)
         return {"groups": GROUPS, "group_help": GROUP_HELP, "fields": fields, "problem": self.problem, "file": str(self.path)}
 
