@@ -1,0 +1,26 @@
+# lint, type check and tests on every push and pull request
+name: checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.12", "3.14"]   # the Docker image's version and the newest supported
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+      - name: ffmpeg (some tests encode audio)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - run: pip install -e '.[dev]'
+      - run: ruff check .
+      - run: mypy src
+      - run: pytest -q

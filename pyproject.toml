@@ -18,7 +18,8 @@ dependencies = [
 
 [project.optional-dependencies]
 gpu = ["nvidia-cublas-cu12", "nvidia-cudnn-cu12==9.*"]
-dev = ["pytest>=8", "ruff>=0.7", "mypy>=1.13"]
+# pinned to a minor version: new ruff/mypy releases add rules, which would break CI without a code change
+dev = ["pytest>=8", "ruff>=0.17,<0.18", "mypy>=2.4,<2.5"]
 
 [build-system]
 requires = ["hatchling"]
