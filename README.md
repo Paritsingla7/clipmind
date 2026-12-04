@@ -2,15 +2,48 @@
 
 Give it a YouTube stream link, live or finished. It finds the moments worth clipping, scores each one 0–10, renders the ones above the threshold as vertical Shorts with captions, and shows them on a review page where you approve or reject them.
 
-## Getting started
+## Download
+
+Get the latest version from the **[Releases page](https://github.com/Paritsingla7/clipmind/releases/latest)**:
+
+- **Windows:** `clipmind-<version>-windows.zip`.
+  1. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and start it once.
+  2. Unzip, then double-click **`start.bat`**.
+
+  It adds a clipmind icon to the Desktop and the Start menu.
+- **Linux:** `clipmind-<version>-linux.tar.gz`. Needs Python 3.11–3.14, ffmpeg and Node.js.
+  1. Unpack it and run **`./install.sh`**.
+  2. Open **clipmind** from your app launcher.
+
+  No Docker needed. To update, run the new `install.sh`. To remove, run `~/.local/share/clipmind/uninstall.sh`.
+
+clipmind opens in its own window. Closing the window stops it. Then paste your two free API keys on **Settings → Speech & AI**.
+
+Making a release: `git tag v0.2.0 && git push origin v0.2.0`. GitHub then builds the Docker image and both packages, tests them, and publishes them (`.github/workflows/release.yml`, `packaging/`).
+
+## Getting started (from source)
 
 You need two API keys. Both have a free tier that is enough to start:
 - **Mistral** ([console.mistral.ai/api-keys](https://console.mistral.ai/api-keys)) judges clips and writes titles;
 - **AssemblyAI** ([assemblyai.com/dashboard](https://www.assemblyai.com/dashboard/api-keys)) does speech-to-text.
 
-Then pick one of the two ways below and open **http://127.0.0.1:8765**. Go to **Settings → Speech & AI**, paste both keys, and press **Test** on each. Paste a YouTube stream link on the Clips page to start.
+Then pick one of the ways below and open **http://127.0.0.1:8765**. Go to **Settings → Speech & AI**, paste both keys, and press **Test** on each. Paste a YouTube stream link on the Clips page to start.
 
-### Option A: Docker (easiest, Windows / Mac / Linux)
+### Easiest: the one-click launcher (Windows / Mac / Linux)
+
+1. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) (Linux: Docker Engine with the compose plugin) and start it once.
+2. Download clipmind: **Code → Download ZIP** on GitHub and unzip it, or `git clone https://github.com/Paritsingla7/clipmind.git`.
+3. Start it:
+   - **Windows:** double-click **`start.bat`**.
+   - **Mac / Linux:** run **`./start.sh`**.
+
+The first start builds the app, which takes a few minutes. Later starts take seconds. clipmind then opens in its own window (Edge on Windows, Chrome / Chromium / Brave on Linux, else your browser).
+
+The first start also adds a **clipmind icon**: on the Desktop and in the Start menu on Windows, in the app launcher on Linux. After that, just click the icon. Stop it with `stop.bat` / `./stop.sh`; your clips and keys stay in the `data` folder. To use another port, set `CLIPMIND_HOST_PORT`.
+
+On Mac / Linux, `start.sh` runs the app directly when the folder has a `.venv` (Option B below), and uses Docker otherwise. Force one with `CLIPMIND_LAUNCH=native` or `CLIPMIND_LAUNCH=docker`. If clipmind is already open, clicking the icon just shows the window. **Closing the window stops clipmind completely**: the app and every download, recording or render it started. A job cut off this way shows as *interrupted*, and a notification tells you. To keep it running in the background instead, start it with `CLIPMIND_KEEP_RUNNING=1`.
+
+### Option A: Docker by hand
 
 Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) (Linux: Docker Engine with the compose plugin), then:
 

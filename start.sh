@@ -1,0 +1,147 @@
+#!/usr/bin/env bash
+# One-click start for Linux and Mac: starts clipmind and opens it in its own window.
+# If clipmind is already open it just brings up the window.
+# Closing the window stops clipmind completely (the app and every download, recording or render it started),
+# when the window is a Chromium-based app window. CLIPMIND_KEEP_RUNNING=1 keeps it running in the background.
+#
+# How it runs (CLIPMIND_LAUNCH, default auto):
+#   native  the app's own Python in .venv (a developer setup); keys come from .env as usual
+#   docker  the Docker image (needs nothing but Docker)
+#   auto    native when .venv exists, else docker
+#
+# On Linux it also adds clipmind (with its icon) to your app launcher; CLIPMIND_NO_SHORTCUT=1 skips that.
+# ./start.sh --shortcut only (re)writes that launcher entry. CLIPMIND_NO_WINDOW=1 starts it without a window
+# (servers, tests). Other port: CLIPMIND_HOST_PORT. Stop: ./stop.sh
+set -euo pipefail
+cd "$(dirname "$0")"
+ROOT="$(pwd)"
+ICON="$ROOT/src/clipmind/web/icon.png"
+PORT="${CLIPMIND_HOST_PORT:-8765}"
+URL="http://127.0.0.1:${PORT}"
+MODE="${CLIPMIND_LAUNCH:-auto}"
+if [ "$MODE" = "auto" ]; then
+  if [ -x "$ROOT/.venv/bin/python" ]; then MODE=native; else MODE=docker; fi
+fi
+
+# started from the app launcher there is no terminal, so messages also go to a desktop notification
+say() {
+  echo "$1"
+  if command -v notify-send >/dev/null 2>&1; then notify-send -i "$ICON" "clipmind" "$1" || true; fi
+}
+fail() { say "$1"; exit 1; }
+up() { curl -sf -o /dev/null "$URL"; }
+
+wait_up() {
+  for _ in $(seq "$1"); do up && return 0; sleep 1; done
+  return 1
+}
+
+install_shortcut() {
+  [ "$(uname)" = "Darwin" ] && return 0
+  [ -n "${CLIPMIND_NO_SHORTCUT:-}" ] && return 0
+  local apps="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+  local entry="$apps/clipmind.desktop"
+  # an entry for another clipmind copy (e.g. the installed app vs. a source checkout) is left alone,
+  # unless forced (--shortcut, used by install.sh)
+  if [ -f "$entry" ] && [ "${1:-}" != force ] && ! grep -qF "Exec=\"$ROOT/start.sh\"" "$entry"; then
+    return 0
+  fi
+  mkdir -p "$apps"
+  # rewritten on every start, so the entry follows the folder if it moves
+  cat > "$entry" <<DESKTOP
+[Desktop Entry]
+Type=Application
+Name=clipmind
+Comment=Clip, score and shortlist moments from YouTube streams
+Exec="$ROOT/start.sh"
+Icon=$ICON
+Terminal=false
+Categories=AudioVideo;Video;
+DESKTOP
+}
+
+# the app window uses its own browser profile, so it is its own process: when that process ends,
+# the window was closed. (A normal browser window can't be watched that way.)
+PROFILE="$ROOT/data/.window"
+
+window_open() { pgrep -f -- "--user-data-dir=$PROFILE" >/dev/null 2>&1; }
+
+find_browser() {
+  for b in chromium chromium-browser google-chrome google-chrome-stable brave brave-browser microsoft-edge; do
+    if command -v "$b" >/dev/null 2>&1; then echo "$b"; return 0; fi
+  done
+  return 1
+}
+
+open_window() {
+  local b
+  if [ -n "${CLIPMIND_NO_WINDOW:-}" ]; then return 0; fi
+  if ! b="$(find_browser)"; then
+    # no Chromium-based browser: a normal tab, and clipmind keeps running until ./stop.sh
+    if [ "$(uname)" = "Darwin" ]; then open "$URL"
+    elif command -v xdg-open >/dev/null 2>&1; then xdg-open "$URL" >/dev/null 2>&1 || true
+    else echo "Open $URL in your browser."
+    fi
+    return 0
+  fi
+  local args=(--app="$URL" --user-data-dir="$PROFILE" --no-first-run --no-default-browser-check)
+  if window_open || [ -n "${CLIPMIND_KEEP_RUNNING:-}" ]; then
+    # already open (this just shows it), or asked to keep running: nothing to watch
+    nohup "$b" "${args[@]}" >/dev/null 2>&1 &
+    return 0
+  fi
+  echo "clipmind is open. Closing its window stops it."
+  "$b" "${args[@]}" >/dev/null 2>&1 || true
+  # the window is closed: stop everything
+  "$ROOT/stop.sh"
+}
+
+start_native() {
+  mkdir -p "$ROOT/data"
+  say "Starting clipmind..."
+  # its own session, so it keeps running after this script (and the launcher) exits
+  CLIPMIND_PORT="$PORT" setsid nohup "$ROOT/.venv/bin/python" -m clipmind serve \
+    >"$ROOT/data/serve.log" 2>&1 </dev/null &
+  echo $! >"$ROOT/data/clipmind.pid"
+  wait_up 60 || fail "clipmind did not start. See data/serve.log."
+}
+
+start_docker() {
+  command -v docker >/dev/null 2>&1 || fail "Docker is not installed. Install Docker Desktop (https://www.docker.com/products/docker-desktop/), or on Linux Docker Engine with the compose plugin, then start clipmind again."
+  if ! docker info >/dev/null 2>&1; then
+    if [ "$(uname)" = "Darwin" ]; then
+      say "Starting Docker Desktop..."
+      open -a Docker || true
+    else
+      fail "Docker is installed but not running. Start it (e.g. sudo systemctl start docker), then start clipmind again."
+    fi
+    for _ in $(seq 60); do docker info >/dev/null 2>&1 && break; sleep 2; done
+    docker info >/dev/null 2>&1 || fail "Docker did not start in 2 minutes. Start Docker Desktop, then start clipmind again."
+  fi
+  # files the app writes into ./data belong to you, not root
+  export CLIPMIND_UID="${CLIPMIND_UID:-$(id -u)}" CLIPMIND_GID="${CLIPMIND_GID:-$(id -g)}"
+  say "Starting clipmind (the first time takes a few minutes)..."
+  docker compose up -d --build || fail "Starting failed. Run ./start.sh in a terminal to see why."
+  wait_up 120 || fail "The app did not answer at $URL. Logs: docker compose logs -f"
+}
+
+if [ "${1:-}" = "--shortcut" ]; then
+  install_shortcut force
+  exit 0
+fi
+
+case "$MODE" in
+  native|docker) ;;
+  *) fail "CLIPMIND_LAUNCH must be auto, native or docker (got '$MODE')." ;;
+esac
+
+if ! up; then
+  "start_$MODE"
+fi
+install_shortcut
+echo "clipmind is running at $URL ($MODE)"
+# first run without keys: point the way (the page shows key status as "mistral":true/false)
+if curl -sf "$URL/api/settings" | grep -q '"mistral":false\|"assemblyai":false'; then
+  say "Add your API keys: Settings -> Speech & AI (free Mistral and AssemblyAI keys)."
+fi
+open_window
