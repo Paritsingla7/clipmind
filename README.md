@@ -1,78 +1,98 @@
-# clipmind
+<p align="center"><img src="src/clipmind/web/icon.svg" width="96" alt="clipmind icon"></p>
 
-Give it a YouTube stream link, live or finished. It finds the moments worth clipping, scores each one 0–10, renders the ones above the threshold as vertical Shorts with captions, and shows them on a review page where you approve or reject them.
+<h1 align="center">clipmind</h1>
 
-## Download
+<p align="center">
+  <b>Paste a YouTube stream link. Get ready-to-post vertical Shorts of its best moments.</b><br>
+  Live or finished streams · facecam layout · word-by-word captions · YouTube titles · English and Hinglish
+</p>
 
-Get the latest version from the **[Releases page](https://github.com/Paritsingla7/clipmind/releases/latest)**:
+<p align="center">
+  <a href="https://github.com/Paritsingla7/clipmind/releases/latest"><img alt="Download" src="https://img.shields.io/github/v/release/Paritsingla7/clipmind?label=download"></a>
+  <a href="https://github.com/Paritsingla7/clipmind/actions/workflows/checks.yml"><img alt="checks" src="https://github.com/Paritsingla7/clipmind/actions/workflows/checks.yml/badge.svg"></a>
+  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-blue"></a>
+</p>
 
-- **Windows:** `clipmind-<version>-windows.zip`.
-  1. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and start it once.
-  2. Unzip, then double-click **`start.bat`**.
+<p align="center"><img src="docs/images/shorts.jpg" width="720" alt="Three Shorts made by clipmind: gameplay on top, the streamer's facecam below, captions word by word"></p>
 
-  It adds a clipmind icon to the Desktop and the Start menu.
-- **Linux:** `clipmind-<version>-linux.tar.gz`. Needs Python 3.11–3.14, ffmpeg and Node.js.
-  1. Unpack it and run **`./install.sh`**.
-  2. Open **clipmind** from your app launcher.
+clipmind watches a stream for you:
+1. It finds the moments worth clipping: shouts, chat spikes and the parts viewers replayed most.
+2. An AI judge scores each moment 0–10.
+3. The best ones become 1080×1920 Shorts: gameplay on top, the streamer's facecam below, and captions word by word.
+4. Each gets a searchable YouTube title.
+5. You approve or reject them in a review page. Approved clips land in a folder, ready to upload, and every verdict teaches the scorer what you like.
 
-  No Docker needed. To update, run the new `install.sh`. To remove, run `~/.local/share/clipmind/uninstall.sh`.
+It runs on your own computer. All you need are two free API keys.
 
-clipmind opens in its own window. Closing the window stops it. Then paste your two free API keys on **Settings → Speech & AI**.
+<p align="center"><img src="docs/images/clips.jpg" width="900" alt="The clipmind review page: streams on the left, scored clips with titles on the right"></p>
 
-Making a release: `git tag v0.2.0 && git push origin v0.2.0`. GitHub then builds the Docker image and both packages, tests them, and publishes them (`.github/workflows/release.yml`, `packaging/`).
+## Quick start
 
-## Getting started (from source)
+**1. Get two free API keys:**
+- **Mistral** judges clips and writes titles: [console.mistral.ai/api-keys](https://console.mistral.ai/api-keys).
+- **AssemblyAI** turns speech into text: [assemblyai.com/dashboard/api-keys](https://www.assemblyai.com/dashboard/api-keys).
 
-You need two API keys. Both have a free tier that is enough to start:
-- **Mistral** ([console.mistral.ai/api-keys](https://console.mistral.ai/api-keys)) judges clips and writes titles;
-- **AssemblyAI** ([assemblyai.com/dashboard](https://www.assemblyai.com/dashboard/api-keys)) does speech-to-text.
+**2. Install and open clipmind.** Pick one:
 
-Then pick one of the ways below and open **http://127.0.0.1:8765**. Go to **Settings → Speech & AI**, paste both keys, and press **Test** on each. Paste a YouTube stream link on the Clips page to start.
+| | How | Needs |
+|---|---|---|
+| **Windows** | Download `clipmind-<version>-windows.zip` from **[Releases](https://github.com/Paritsingla7/clipmind/releases/latest)**, unzip, double-click **`start.bat`** | [Docker Desktop](https://www.docker.com/products/docker-desktop/) |
+| **Linux** | Download `clipmind-<version>-linux.tar.gz` from **[Releases](https://github.com/Paritsingla7/clipmind/releases/latest)**, unpack, run **`./install.sh`**, open **clipmind** from your app launcher | Python 3.11–3.14, ffmpeg, Node.js |
+| **From source** (Linux / Mac) | `git clone https://github.com/Paritsingla7/clipmind.git && cd clipmind && ./start.sh` | Docker, or Python + ffmpeg + Node.js ([below](#run-from-source)) |
 
-### Easiest: the one-click launcher (Windows / Mac / Linux)
+clipmind opens in its own window and adds a **clipmind icon**: on Windows, to the Desktop and the Start menu; on Linux, to the app launcher. **Closing the window stops it.**
 
-1. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) (Linux: Docker Engine with the compose plugin) and start it once.
-2. Download clipmind: **Code → Download ZIP** on GitHub and unzip it, or `git clone https://github.com/Paritsingla7/clipmind.git`.
-3. Start it:
-   - **Windows:** double-click **`start.bat`**.
-   - **Mac / Linux:** run **`./start.sh`**.
+**3. Paste the keys:** go to **Settings → Speech & AI**, then press **Test** on each.
 
-The first start builds the app, which takes a few minutes. Later starts take seconds. clipmind then opens in its own window (Edge on Windows, Chrome / Chromium / Brave on Linux, else your browser).
+**4. Start clipping:** paste a stream link on the Clips page and press **Clip it**. Clips appear as they're ready. Approve the good ones: each goes to `data/approved/` as an `.mp4` plus a `.json` file with its title, tags and transcript.
 
-The first start also adds a **clipmind icon**: on the Desktop and in the Start menu on Windows, in the app launcher on Linux. After that, just click the icon. Stop it with `stop.bat` / `./stop.sh`; your clips and keys stay in the `data` folder. To use another port, set `CLIPMIND_HOST_PORT`.
+## Features
 
-On Mac / Linux, `start.sh` runs the app directly when the folder has a `.venv` (Option B below), and uses Docker otherwise. Force one with `CLIPMIND_LAUNCH=native` or `CLIPMIND_LAUNCH=docker`. If clipmind is already open, clicking the icon just shows the window. **Closing the window stops clipmind completely**: the app and every download, recording or render it started. A job cut off this way shows as *interrupted*, and a notification tells you. To keep it running in the background instead, start it with `CLIPMIND_KEEP_RUNNING=1`.
+- **Live and finished streams.** A live job also clips the part that aired before you started it, up to 6 hours back.
+- **Cheap first, AI second.** It scans audio loudness, chat speed and the *most replayed* graph for free. Only the shortlisted moments go to the AI.
+- **Facecam layout.** It finds the webcam overlay by itself and puts it under the gameplay. Without a webcam it uses a blurred background instead.
+- **Captions word by word**, in English or Hinglish written in Roman script (`kya baat hai`).
+- **YouTube titles:** the streamer's searchable name first, then the game and what happens, with 2 alternatives you can switch to with one click.
+- **Learns from you.** Approve and reject verdicts train a personal scorer. It switches on only once it beats the default rule.
+- **Everything adjustable** on a Settings page: threshold, clip length, caption style, layout, title rules, detection and the AI's guidelines.
+- **Free-tier friendly**: requests are batched and rate-limited, and nothing uses a YouTube API quota.
 
-### Option A: Docker by hand
+<p align="center"><img src="docs/images/settings.png" width="760" alt="The Settings page: caption style"></p>
 
-Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) (Linux: Docker Engine with the compose plugin), then:
+## Run from source
+
+**With Docker** (any OS):
 
 ```bash
 git clone https://github.com/Paritsingla7/clipmind.git
 cd clipmind
-docker compose up -d --build        # first build takes a few minutes
+./start.sh          # Windows: start.bat
 ```
 
-- Everything the app keeps (clips, database, settings, your keys in `data/.env`) is in the `data` folder next to it, so it survives rebuilds.
-- Update: `git pull` then `docker compose up -d --build`. Stop: `docker compose down`. Logs: `docker compose logs -f`.
-- On Linux the container runs as user 1000 so the files in `data` belong to you. If `id -u` prints something else, start it with `CLIPMIND_UID=$(id -u) CLIPMIND_GID=$(id -g) docker compose up -d --build`.
-- The image runs on the CPU. That is fine: speech-to-text runs on AssemblyAI, and rendering uses ffmpeg on the CPU.
+The first start builds the image, which takes a few minutes. Your clips, settings and keys live in `data/` and survive rebuilds.
 
-### Option B: run it directly (Linux / Mac)
-
-Needs **Python 3.11–3.14**, **ffmpeg** and **Node.js** (YouTube downloads need Node to solve YouTube's JavaScript checks).
+**Without Docker** (Linux / Mac): needs Python 3.11–3.14, ffmpeg and Node.js. YouTube downloads use Node.
 
 ```bash
-# Arch: sudo pacman -S ffmpeg nodejs   Ubuntu/Debian: sudo apt install ffmpeg nodejs   Mac: brew install ffmpeg node
+# Arch: sudo pacman -S ffmpeg nodejs   Ubuntu/Debian: sudo apt install ffmpeg nodejs python3-venv   Mac: brew install ffmpeg node
 git clone https://github.com/Paritsingla7/clipmind.git
 cd clipmind
 python3 -m venv .venv
 .venv/bin/pip install -e .                  # NVIDIA GPU for local Whisper: -e '.[gpu]'
-.venv/bin/python -m clipmind serve          # web app on http://127.0.0.1:8765
-.venv/bin/python -m clipmind run <url>      # one stream, no UI, prints the scored clips
+./start.sh                                  # runs this checkout directly because .venv exists
+.venv/bin/python -m clipmind run <url>      # or: one stream, no UI, prints the scored clips
 ```
 
-Keys pasted on the Settings page are saved to `.env` in this folder (mode 600, never committed). You can also copy `.env.example` to `.env` and fill it in. On Windows, use Option A.
+**Launcher details:**
+- `start.sh` runs the app directly when `.venv` exists, and Docker otherwise. Force one with `CLIPMIND_LAUNCH=native` or `=docker`.
+- Clicking the icon while clipmind is open just shows the window.
+- Closing the window stops the app and every download, recording or render it started. A job cut off this way shows as *interrupted*. To keep clipmind running in the background, set `CLIPMIND_KEEP_RUNNING=1`.
+- To use another port, set `CLIPMIND_HOST_PORT`.
+
+**Keys and Docker details:**
+- Keys pasted on the Settings page are saved to `.env` (`data/.env` in Docker), mode 600, and never committed. You can also copy `.env.example` to `.env`.
+- Docker on Linux runs as your user, so the files in `data/` belong to you.
+- The image runs on the CPU. Speech-to-text runs on AssemblyAI, and rendering is ffmpeg on the CPU.
 
 ## How it decides
 
@@ -154,6 +174,26 @@ Many clip downloads in a row can trigger YouTube's bot check. The app pauses bet
 
 ## Free-tier limits this is built around
 
-- **Mistral:** this key allows 2 requests/min on `ministral-*`. Candidates are batched 8 per request, and one rate limiter is shared by all jobs.
-- **AssemblyAI:** the account has $50 of free credit. A typical stream sends about 30 minutes of candidate audio, which costs a few cents.
+- **Mistral:** free keys allow about 2 requests a minute on the small `ministral-*` models. Candidates are batched 8 per request, and one rate limiter is shared by all jobs.
+- **AssemblyAI:** new accounts get free credit. A typical stream sends about 30 minutes of candidate audio, which costs a few cents.
 - **YouTube:** live chat and downloads go through yt-dlp and the web chat endpoint, so no API quota is used.
+
+## FAQ
+
+**Is it free?** clipmind is free and open source. The two APIs have free tiers; a typical stream costs a few cents of AssemblyAI credit.
+
+**Whose streams can I clip?** Any public YouTube stream, live or finished. You're responsible for having the right to post what you clip. Many streamers welcome clippers, but check their rules.
+
+**Does it upload to YouTube?** No. Approved clips and their titles land in `data/approved/`, ready for you or any upload tool.
+
+**It says "confirm you're not a bot".** See [the section above](#if-youtube-says-confirm-youre-not-a-bot).
+
+**Something broke.** [Open an issue](https://github.com/Paritsingla7/clipmind/issues/new/choose) with the log. [CONTRIBUTING.md](CONTRIBUTING.md) says where to find it.
+
+## Contributing
+
+Pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) covers the dev setup, the checks and the code layout.
+
+## License
+
+[MIT](LICENSE) © 2026 Parit Singla

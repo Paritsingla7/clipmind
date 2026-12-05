@@ -3,6 +3,11 @@ name = "clipmind"
 version = "0.1.0"
 description = "Clip, score and shortlist moments from live or finished streams"
 requires-python = ">=3.11,<3.15"
+license = "MIT"
+license-files = ["LICENSE"]
+readme = "README.md"
+keywords = ["youtube", "shorts", "clips", "livestream", "streamer", "hinglish", "video-editing"]
+
 dependencies = [
   "faster-whisper>=1.1",
   "yt-dlp>=2026.1.1",
@@ -15,6 +20,11 @@ dependencies = [
   "pydantic-settings>=2.3",
   "python-multipart>=0.0.9",
 ]
+
+[project.urls]
+Homepage = "https://github.com/Paritsingla7/clipmind"
+Releases = "https://github.com/Paritsingla7/clipmind/releases"
+Issues = "https://github.com/Paritsingla7/clipmind/issues"
 
 [project.optional-dependencies]
 gpu = ["nvidia-cublas-cu12", "nvidia-cudnn-cu12==9.*"]
