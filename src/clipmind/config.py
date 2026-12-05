@@ -352,9 +352,11 @@ class Settings(BaseSettings):
     host: str = opt("127.0.0.1", "Listen address", "127.0.0.1 = only this computer. 0.0.0.0 = your whole network "
                     "(there is no login).", group="app", restart=True, min_length=1)
     port: int = opt(8765, "Port", "Port the app listens on.", group="app", restart=True, ge=1024, le=65535)
-    mistral_api_key: str = opt("", "Mistral API key", "Judges moments and writes titles.", group="ai", secret=True,
+    mistral_api_key: str = opt("", "Mistral API key", "Judges moments and writes titles. Free key: "
+                               "https://console.mistral.ai/api-keys", group="ai", secret=True,
                                validation_alias="MISTRAL_API_KEY")
-    assemblyai_api_key: str = opt("", "AssemblyAI API key", "Cloud speech-to-text (the default transcriber).",
+    assemblyai_api_key: str = opt("", "AssemblyAI API key", "Cloud speech-to-text (the default transcriber). Free credit "
+                                  "on sign-up: https://www.assemblyai.com/dashboard/api-keys",
                                   group="ai", secret=True, validation_alias="ASSEMBLYAI_API_KEY")
     mistral_base_url: str = opt("https://api.mistral.ai/v1", "Mistral API address", "Change only for a proxy or "
                                 "a compatible endpoint.", group="ai", advanced=True, pattern=r"^https?://")

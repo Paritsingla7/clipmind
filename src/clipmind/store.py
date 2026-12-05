@@ -75,6 +75,16 @@ class Store:
         rows = self._all("SELECT * FROM jobs WHERE id=?", (jid,))
         return rows[0] if rows else None
 
+    def delete_job(self, jid: str) -> int:
+        """Remove a job, its clips and their review history. Returns how many clips went with it."""
+        with self._lock:
+            ids = [r[0] for r in self._db.execute("SELECT id FROM clips WHERE job_id=?", (jid,))]
+            self._db.executemany("DELETE FROM feedback WHERE clip_id=?", [(i,) for i in ids])
+            self._db.execute("DELETE FROM clips WHERE job_id=?", (jid,))
+            self._db.execute("DELETE FROM jobs WHERE id=?", (jid,))
+            self._db.commit()
+            return len(ids)
+
     def list_jobs(self) -> list[dict[str, Any]]:
         return self._all("SELECT * FROM jobs ORDER BY created DESC LIMIT 100")
 

@@ -150,6 +150,18 @@ def list_jobs() -> list[dict]:
     return jobs
 
 
+@app.delete("/api/jobs/{jid}")
+def delete_job(jid: str) -> dict:
+    """Delete a stream: its clips, reviews and files. Approved copies in data/approved/ are kept."""
+    if not store.get_job(jid):
+        raise HTTPException(404)
+    if manager.running(jid):
+        raise HTTPException(409, "stop the job before deleting it")
+    n = store.delete_job(jid)
+    shutil.rmtree(cfg().jobs_dir / jid, ignore_errors=True)
+    return {"deleted": jid, "clips": n}
+
+
 @app.post("/api/jobs/{jid}/stop")
 def stop_job(jid: str) -> dict:
     return {"stopped": manager.stop(jid)}

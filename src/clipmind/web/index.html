@@ -36,7 +36,7 @@
 </main>
 <script>
 const $ = s => document.querySelector(s);
-let sel = null, filt = 'keep', cfg = {}, lastSig = '';
+let sel = new URLSearchParams(location.search).get('job'), filt = 'keep', cfg = {}, lastSig = '';
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const mmss = s => `${Math.floor(s/3600) ? Math.floor(s/3600)+':' : ''}${String(Math.floor(s%3600/60)).padStart(2,'0')}:${String(Math.floor(s%60)).padStart(2,'0')}`;
 
@@ -65,15 +65,20 @@ async function refresh() {
       <div class="m ${j.status === 'error' ? 'err' : ''}">${esc(j.message)}</div>
       <div class="m">${j.n_kept} above threshold · ${j.n_candidates} candidates · ${j.n_approved} approved</div>
       ${j.n_explore ? `<div class="m">${j.n_explore} borderline clip${j.n_explore > 1 ? 's' : ''} rendered to learn from</div>` : ''}
-      ${!j.running && j.n_candidates ? `<div class="row" style="margin-top:6px;flex-wrap:wrap">
-        ${j.n_target ? `<button data-rer="${j.id}">Re-render all</button>` : ''}
-        ${j.n_rendered < j.n_target ? `<button data-rer="${j.id}" data-missing="1">Render missing (${j.n_target - j.n_rendered})</button>` : ''}
-        <button data-rescore="${j.id}" title="apply the current learned scorer to this stream's candidates (no downloads)">Re-score</button>
-        ${j.n_target ? `<button data-retitle="${j.id}" title="write YouTube titles for this stream's clips (text only)">Refine titles</button>` : ''}</div>` : ''}
+      ${!j.running ? `<div class="row" style="margin-top:6px;flex-wrap:wrap">
+        ${j.n_candidates && j.n_target ? `<button data-rer="${j.id}">Re-render all</button>` : ''}
+        ${j.n_candidates && j.n_rendered < j.n_target ? `<button data-rer="${j.id}" data-missing="1">Render missing (${j.n_target - j.n_rendered})</button>` : ''}
+        ${j.n_candidates ? `<button data-rescore="${j.id}" title="apply the current learned scorer to this stream's candidates (no downloads)">Re-score</button>` : ''}
+        ${j.n_candidates && j.n_target ? `<button data-retitle="${j.id}" title="write YouTube titles for this stream's clips (text only)">Refine titles</button>` : ''}
+        <button data-del="${j.id}" title="delete this stream's clips, reviews and files">Delete</button></div>` : ''}
       ${j.running ? `<div class="bar"><i style="width:${Math.round(j.progress*100)}%"></i></div>
         <div class="row" style="margin-top:6px"><button data-stop="${j.id}">Stop</button></div>` : ''}
     </div>`).join('') || '<div class="empty">No jobs yet.</div>';
   document.querySelectorAll('.job').forEach(el => el.onclick = ev => {
+    if (ev.target.dataset.del) {
+      if (!confirm('Delete this stream with all its clips and files? Its reviews stop counting for learning. Approved clips already in data/approved stay.')) return;
+      api(`/api/jobs/${ev.target.dataset.del}`, {method:'DELETE'}).then(() => { if (sel === ev.target.dataset.del) sel = null; lastSig = ''; refresh(); })
+        .catch(e => ev.target.textContent = e.message); return; }
     if (ev.target.dataset.stop) { api(`/api/jobs/${ev.target.dataset.stop}/stop`, {method:'POST'}); return; }
     if (ev.target.dataset.retitle) { api(`/api/jobs/${ev.target.dataset.retitle}/retitle`, {method:'POST'}).then(refresh)
       .catch(e => ev.target.textContent = e.message); return; }
@@ -154,9 +159,11 @@ function alertless(e) { $('#learn').insertAdjacentHTML('beforeend', `<div class=
 (async () => {
   cfg = await api('/api/settings');
   $('#cfg').textContent = `threshold ${cfg.threshold}/10 · speech: ${cfg.transcriber}${cfg.assemblyai ? '' : ' (no key)'} · judge: ${cfg.llm_model}${cfg.mistral ? '' : ' (no key)'}`;
-  const warn = [cfg.settings_problem, !cfg.mistral && 'No Mistral API key: clips get no AI score or titles.',
-                !cfg.assemblyai && cfg.transcriber === 'assemblyai' && 'No AssemblyAI key: speech falls back to local Whisper.'].filter(Boolean);
-  $('#notice').innerHTML = warn.map(w => `<div class="notice">${esc(w)} <a href="/settings">Open Settings</a></div>`).join('');
+  const keys = '<a href="/settings#g-ai">Add it in Settings</a>';
+  const warn = [cfg.settings_problem && `${esc(cfg.settings_problem)} <a href="/settings">Open Settings</a>`,
+                !cfg.mistral && `No Mistral API key: clips get no AI score or titles. Free key: <a href="https://console.mistral.ai/api-keys" target="_blank" rel="noopener">console.mistral.ai</a>. ${keys}`,
+                !cfg.assemblyai && cfg.transcriber === 'assemblyai' && `No AssemblyAI key: speech-to-text falls back to local Whisper (slower). Free key: <a href="https://www.assemblyai.com/dashboard/api-keys" target="_blank" rel="noopener">assemblyai.com</a>. ${keys}`].filter(Boolean);
+  $('#notice').innerHTML = warn.map(w => `<div class="notice">${w}</div>`).join('');
   refresh(); learning(); setInterval(refresh, 4000); setInterval(learning, 15000);
 })();
 </script>
