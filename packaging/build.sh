@@ -21,7 +21,7 @@ git archive --format=tar HEAD | tar -C "$TREE" -xf -
 # ---- Linux
 L="$WORK/clipmind-$VERSION-linux"
 mkdir -p "$L/data"
-cp -r "$TREE/src" "$TREE/docs" "$TREE/pyproject.toml" "$TREE/README.md" "$TREE/.env.example" \
+cp -r "$TREE/src" "$TREE/docs" "$TREE/pyproject.toml" "$TREE/README.md" "$TREE/LICENSE" "$TREE/.env.example" \
       "$TREE/start.sh" "$TREE/stop.sh" "$L/"
 cp "$TREE/packaging/linux/install.sh" "$TREE/packaging/linux/uninstall.sh" "$L/"
 cp "$TREE/data/.gitkeep" "$L/data/"
@@ -30,7 +30,7 @@ tar -C "$WORK" -czf "$OUT/clipmind-$VERSION-linux.tar.gz" "clipmind-$VERSION-lin
 # ---- Windows
 W="$WORK/clipmind-$VERSION-windows"
 mkdir -p "$W/launcher" "$W/data"
-cp "$TREE/start.bat" "$TREE/stop.bat" "$TREE/packaging/windows/README.txt" "$W/"
+cp "$TREE/start.bat" "$TREE/stop.bat" "$TREE/packaging/windows/README.txt" "$TREE/LICENSE" "$W/"
 cp "$TREE/launcher/make-shortcut.ps1" "$TREE/launcher/window.ps1" "$TREE/launcher/clipmind.ico" "$W/launcher/"
 cp "$TREE/data/.gitkeep" "$W/data/"
 # the compose file runs the published image instead of building from source, and only while the app is

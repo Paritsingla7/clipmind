@@ -24,3 +24,20 @@ jobs:
       - run: ruff check .
       - run: mypy src
       - run: pytest -q
+
+  # the release packages and the Docker image, so a release can't fail on something a PR already broke
+  packages:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Docker image builds
+        run: docker build -t clipmind:ci .
+      - name: Build the packages
+        run: packaging/build.sh
+      - name: Test the Linux package
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+          packaging/test-linux.sh dist/clipmind-*-linux.tar.gz

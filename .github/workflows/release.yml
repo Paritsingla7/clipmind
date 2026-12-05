@@ -56,19 +56,10 @@ jobs:
           CLIPMIND_IMAGE="ghcr.io/$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')/clipmind" \
             packaging/build.sh "$V"
 
-      - name: Test the Linux package (install, start, stop, uninstall)
+      - name: Test the Linux package (install, start, stop, update, uninstall)
         run: |
           sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
-          mkdir -p /tmp/pkg && tar -C /tmp/pkg -xzf "dist/clipmind-$V-linux.tar.gz"
-          export CLIPMIND_HOME=/tmp/clipmind-home CLIPMIND_NO_WINDOW=1
-          "/tmp/pkg/clipmind-$V-linux/install.sh"
-          test -f ~/.local/share/applications/clipmind.desktop
-          /tmp/clipmind-home/start.sh
-          curl -sf http://127.0.0.1:8765/settings > /dev/null
-          /tmp/clipmind-home/stop.sh
-          if curl -sf http://127.0.0.1:8765/ > /dev/null; then echo "still running after stop.sh"; exit 1; fi
-          /tmp/clipmind-home/uninstall.sh
-          test ! -f ~/.local/share/applications/clipmind.desktop
+          packaging/test-linux.sh "dist/clipmind-$V-linux.tar.gz"
 
       - name: Test the Windows package's app image (same compose file, on Linux Docker)
         run: |
