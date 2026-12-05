@@ -71,3 +71,21 @@ def test_romanize_nukta_and_cleanup():
     assert romanize.clean_word(".right") == "right"
     assert romanize.clean_word("laड़ki") == "larki" or not romanize.DEV.search(romanize.clean_word("laड़ki"))
     assert romanize.clean_word("don⁇t") == "dont"
+
+
+def test_romanize_never_leaves_devanagari():
+    # precomposed nukta letter (U+095C), as some speech-to-text output spells it
+    assert romanize.rule_based("पड़ेगा") == "padega"
+    words = [Word(0, 1, "Oफ"), Word(1, 2, "लड़की"), Word(2, 3, "thappaड़!")]
+
+    class HalfAI:  # an AI answer that is itself only half romanized
+        enabled = True
+
+        def romanize_words(self, chunk):
+            return {w: ("laड़ki" if w == "लड़की" else "") for w in chunk}
+
+    c = Candidate(peak_s=10, start_s=0, end_s=20, signal_score=1, words=words, transcript="")
+    assert romanize.romanize_candidates([c], judge=HalfAI())
+    assert not romanize.DEV.search(c.transcript)
+    assert c.words[0].text.startswith("O")          # Latin letters stay where they were
+    assert c.words[1].text == "ladki" and c.words[2].text == "thappad!"

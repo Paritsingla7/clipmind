@@ -347,3 +347,14 @@ def test_judge_gives_up_cleanly(tmp_path, monkeypatch):
     cs = [cand(6, None) for _ in range(3)]
     judge.score_batch(cs, "Ch", "Title")
     assert all(c.llm_score is None for c in cs) and len(calls) <= 12
+
+
+def test_delete_job_removes_its_clips_and_reviews_only(tmp_path):
+    store, job = new_store(tmp_path)
+    other = store.create_job("https://youtu.be/y", "vod")
+    gone = add_labeled(store, job, cand(8, 8), "approved")
+    kept = add_labeled(store, other, cand(7, 7), "rejected", "boring")
+    assert store.delete_job(job) == 1
+    assert store.get_job(job) is None and store.get_job(other)
+    assert [c["id"] for c in store.list_clips()] == [kept]
+    assert store.feedback_events(gone) == [] and len(store.feedback_events(kept)) == 1

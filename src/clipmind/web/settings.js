@@ -297,4 +297,5 @@ function spy() {
   document.querySelectorAll('.group').forEach(g => observer.observe(g));
 }
 
-load().catch(err => { $('#form').innerHTML = `<div class="empty err">Could not load settings: ${esc(err.message)}</div>`; });
+// a link like /settings#g-ai opens that section (the page is drawn after loading, so scroll once it is)
+load().then(() => { const el = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1))); if (el) el.scrollIntoView(); }).catch(err => { $('#form').innerHTML = `<div class="empty err">Could not load settings: ${esc(err.message)}</div>`; });

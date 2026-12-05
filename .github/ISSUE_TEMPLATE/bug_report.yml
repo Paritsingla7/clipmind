@@ -1,0 +1,40 @@
+name: Bug report
+description: Something doesn't work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "Please never paste your API keys here."
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: dropdown
+    id: how
+    attributes:
+      label: How do you run clipmind?
+      options:
+        - Windows package (start.bat)
+        - Linux package (install.sh)
+        - Docker
+        - From source
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The release you downloaded (e.g. 0.1.0), or the commit if you run from source.
+  - type: input
+    id: stream
+    attributes:
+      label: Stream link (if public)
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: "The end of data/serve.log (Linux package: ~/.local/share/clipmind/data/serve.log; Docker: docker compose logs --tail 100)."
+      render: text

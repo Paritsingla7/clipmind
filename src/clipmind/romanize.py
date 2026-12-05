@@ -7,11 +7,13 @@ from __future__ import annotations
 
 import logging
 import re
+import unicodedata
 
 from .models import Candidate
 
 log = logging.getLogger(__name__)
 DEV = re.compile(r"[ऀ-ॿ]")
+DEV_RUN = re.compile(r"[ऀ-ॿ]+")
 
 _V = {"अ": "a", "आ": "aa", "इ": "i", "ई": "ee", "उ": "u", "ऊ": "oo", "ऋ": "ri", "ए": "e", "ऐ": "ai",
       "ओ": "o", "औ": "au", "ऑ": "o", "ऍ": "e"}
@@ -28,7 +30,9 @@ _SIGNS = {"ं": "n", "ँ": "n", "ः": "h", "।": ".", "॥": "."}
 
 def rule_based(word: str) -> str:
     out: list[str] = []
-    chars = list(word)
+    # one spelling per letter: precomposed nukta letters (U+0958-095F, e.g. the "d" in padega) become
+    # base letter + nukta, which is what the tables use
+    chars = list(unicodedata.normalize("NFD", word))
     i = 0
     while i < len(chars):
         ch = chars[i]
@@ -61,6 +65,12 @@ def rule_based(word: str) -> str:
     return s
 
 
+def _run(run: str, mapping: dict[str, str] | None = None) -> str:
+    """One run of Devanagari letters in Roman script. A lone consonant inside a Latin word carries no vowel
+    of its own ("laड़ki" -> "ladki")."""
+    return (mapping or {}).get(run) or _C.get(run) or rule_based(run)
+
+
 _JUNK = re.compile(r"[\u2047\u2048\u2049\ufffd]")
 
 
@@ -69,15 +79,15 @@ def clean_word(text: str) -> str:
     t = _JUNK.sub("", text).lstrip(".,;:!?।")
     t = t.replace("।", ".")
     if DEV.search(t):
-        # a lone consonant inside a Latin word carries no vowel of its own ("laड़ki" -> "ladki")
-        t = re.sub(r"[\u0900-\u097F]+", lambda m: _C.get(m.group(0)) or rule_based(m.group(0)), t)
+        t = DEV_RUN.sub(lambda m: _run(m.group(0)), unicodedata.normalize("NFD", t))
     return t
 
 
 def romanize_candidates(cands: list[Candidate], judge=None) -> bool:
     """Rewrite Devanagari words in place. Returns True if anything was romanized."""
-    vocab = sorted({re.sub(r"[^ऀ-ॿ]", "", w.text) for c in cands for w in c.words
-                    if DEV.search(w.text)} - {""})
+    # each run of Devanagari letters is romanized where it stands, so Latin letters around it keep their place
+    vocab = sorted({run for c in cands for w in c.words
+                    for run in DEV_RUN.findall(unicodedata.normalize("NFD", w.text))})
     if not vocab:
         for c in cands:
             for w in c.words:
@@ -90,14 +100,11 @@ def romanize_candidates(cands: list[Candidate], judge=None) -> bool:
         for i in range(0, len(vocab), 400):
             chunk = vocab[i:i + 400]
             mapping.update(judge.romanize_words(chunk))
-    for v in vocab:
-        if not mapping.get(v):
-            mapping[v] = rule_based(v)
     for c in cands:
         for w in c.words:
             if DEV.search(w.text):
-                core = re.sub(r"[^ऀ-ॿ]", "", w.text)
-                punct = re.sub(r"[ऀ-ॿ]", "", w.text).replace("।", ".")
-                w.text = (mapping.get(core) or rule_based(core)) + punct
+                text = DEV_RUN.sub(lambda m: _run(m.group(0), mapping), unicodedata.normalize("NFD", w.text))
+                # the AI's answer can still hold Devanagari ("laड़ki"); clean_word removes what is left
+                w.text = clean_word(text)
         c.transcript = " ".join(w.text for w in c.words)
     return True
