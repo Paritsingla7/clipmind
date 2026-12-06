@@ -331,6 +331,12 @@ class FeedbackSettings(BaseModel):
 
 
 class LiveSettings(BaseModel):
+    watch_channels: str = opt("", "Watch channels", "One YouTube channel per line (@handle or the channel's URL). When "
+                              "one goes live, a live job starts by itself. A stream is started once: stopping its job "
+                              "doesn't restart it.", group="live", kind="text", max_length=4000)
+    watch_every_min: float = opt(10.0, "Check channels every", "How often the watched channels are looked up. Often "
+                                 "is quicker to catch a stream, but too often can trigger YouTube's bot check.",
+                                 group="live", unit="min", ge=2, le=120, step=1)
     catchup: bool = opt(True, "Clip what already aired", "When a live job starts, also clip the part of the stream "
                         "that aired before (from YouTube's DVR).", group="live")
     catchup_max_hours: float = opt(6.0, "How far back", "Most hours of aired stream to catch up on.", group="live",

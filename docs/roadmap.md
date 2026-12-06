@@ -34,7 +34,7 @@ Each step is its own branch, stacked on the one before, with tests and docs. Sta
 | 4 | **Gameplay-only filter**: moments on "starting soon", break or camera-only screens are dropped | SheeshifyClipz | fewer wasted renders and junk in review | done |
 | 5 | **Caption styles**: named presets (bold pop, clean, boxed, neon...) on top of the existing caption settings | SheeshifyClipz | one click to a known look | done |
 | 6 | **Publish kit**: every approved clip also gets an `.srt`, a description with hashtags, and a thumbnail | SheeshifyClipz | ready to upload by hand or by a script | done |
-| 7 | **Watch channels**: a list of channels; when one goes live, a live job starts by itself | new | hands-off clipping | planned |
+| 7 | **Watch channels**: a list of channels; when one goes live, a live job starts by itself | new | hands-off clipping | done |
 | 8 | Version 0.3.0, packages built and tested locally | — | — | planned |
 
 ## Ideas for later

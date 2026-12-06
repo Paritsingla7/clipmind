@@ -158,7 +158,7 @@ function alertless(e) { $('#learn').insertAdjacentHTML('beforeend', `<div class=
 
 (async () => {
   cfg = await api('/api/settings');
-  $('#cfg').textContent = `threshold ${cfg.threshold}/10 · speech: ${cfg.transcriber}${cfg.assemblyai ? '' : ' (no key)'} · judge: ${cfg.llm_provider} ${cfg.llm_model}${cfg.llm ? '' : ' (no key)'}`;
+  $('#cfg').textContent = `threshold ${cfg.threshold}/10 · speech: ${cfg.transcriber}${cfg.assemblyai ? '' : ' (no key)'} · judge: ${cfg.llm_provider} ${cfg.llm_model}${cfg.llm ? '' : ' (no key)'}${cfg.watching ? ` · watching ${cfg.watching} channel${cfg.watching > 1 ? 's' : ''}` : ''}`;
   const keys = '<a href="/settings#g-ai">Add it in Settings</a>';
   const warn = [cfg.settings_problem && `${esc(cfg.settings_problem)} <a href="/settings">Open Settings</a>`,
                 !cfg.llm && `No ${esc(cfg.llm_provider)} key (${esc(cfg.llm_key_field)}): clips get no AI score or titles. Get one: <a href="${esc(cfg.llm_key_url)}" target="_blank" rel="noopener">${esc(new URL(cfg.llm_key_url).host)}</a>. ${keys}`,

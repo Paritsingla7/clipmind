@@ -51,10 +51,15 @@ clipmind opens in its own window and adds a **clipmind icon**: on Windows, to th
 ## Features
 
 - **Live and finished streams.** A live job also clips the part that aired before you started it, up to 6 hours back.
+- **Watch channels.** List your favourite streamers; when one goes live, clipping starts by itself.
+- **Whole sentences.** Each clip starts at its setup and ends right after the payoff, never mid-sentence.
+- **Gameplay only.** Moments on a menu, map, "starting soon" or BRB screen are skipped before rendering.
 - **Cheap first, AI second.** It scans audio loudness, chat speed and the *most replayed* graph for free. Only the shortlisted moments go to the AI.
 - **Facecam layout.** It finds the webcam overlay by itself and puts it under the gameplay. Without a webcam it uses a blurred background instead.
 - **Captions word by word**, in English or Hinglish written in Roman script (`kya baat hai`), in ready-made styles (bold pop, headline, clean, boxed, neon, minimal) with their fonts included, or your own font and colours.
 - **YouTube titles:** the streamer's searchable name first, then the game and what happens, with 2 alternatives you can switch to with one click.
+- **Ready to post.** Every approved clip comes with a description that credits the streamer, hashtags, subtitles and a thumbnail.
+- **Any AI.** Mistral by default; OpenAI, Anthropic, Gemini, Groq, OpenRouter, DeepSeek, xAI, or Ollama on your own computer with no key.
 - **Learns from you.** Approve and reject verdicts train a personal scorer. It switches on only once it beats the default rule.
 - **Everything adjustable** on a Settings page: threshold, clip length, caption style, layout, title rules, detection and the AI's guidelines.
 - **Free-tier friendly**: requests are batched and rate-limited, and nothing uses a YouTube API quota.

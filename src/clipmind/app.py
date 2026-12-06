@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import feedback, guard, llm, publish, sources
+from . import feedback, guard, llm, publish, sources, watch
 from .config import IN_DOCKER, REASONS, Settings
 from .jobs import JobManager
 from .providers import resolve
@@ -45,7 +45,8 @@ config.subscribe(_apply)
 for _j in store.list_jobs():  # threads do not survive a restart
     if _j["status"] in ("queued", "running"):
         store.update_job(_j["id"], status="interrupted", message="server restarted while this was running")
-app = FastAPI(title="clipmind")
+watcher = watch.Watcher(cfg, store, manager.start)
+app = FastAPI(title="clipmind", on_startup=[watcher.run], on_shutdown=[watcher.stop])
 
 
 @app.middleware("http")
@@ -101,7 +102,16 @@ def get_cfg() -> dict:
             "llm_model": ai.model, "llm_provider": ai.provider.label, "llm_key_url": ai.provider.key_url,
             "llm": ai.ready, "llm_key_field": "Mistral API key" if ai.name == "mistral" else "AI API key",
             "assemblyai": bool(s.assemblyai_api_key), "reasons": REASONS[1:],
-            "learn_reasons": s.feedback.learn_reasons, "settings_problem": config.problem}
+            "learn_reasons": s.feedback.learn_reasons, "settings_problem": config.problem,
+            "watching": len(watch.channels(s.live.watch_channels))}
+
+
+@app.get("/api/watch")
+def watch_status() -> dict:
+    """What the channel watcher saw last time, per channel."""
+    return {"channels": [{"url": u, "status": watcher.status.get(u, "not checked yet")}
+                         for u in watch.channels(cfg().live.watch_channels)],
+            "every_min": cfg().live.watch_every_min}
 
 
 # ---------------------------------------------------------------- the Settings page
