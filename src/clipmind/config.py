@@ -151,6 +151,12 @@ class DetectSettings(BaseModel):
                            "kept).", group="clips", unit="s", ge=5, le=120)
     max_len_s: float = opt(60.0, "Longest clip", "A sentence pick longer than this is ignored (the window is "
                            "kept).", group="clips", unit="s", ge=10, le=180)
+    scene_filter: Literal["off", "screens", "gameplay"] = opt(
+        "screens", "Skip non-gameplay screens", "Checked on each kept moment before rendering. screens = skip "
+        "still screens (starting soon, BRB, loading). gameplay = also skip camera-only shots (gaming channels; "
+        "don't use it for IRL or just-chatting streams). off = render every kept moment.", group="clips")
+    scene_max_share: float = opt(0.6, "Non-gameplay share", "A moment is skipped when at least this share of it "
+                                 "is a non-gameplay screen.", group="clips", advanced=True, ge=0.2, le=1, step=0.05)
     min_gap_s: float = opt(45.0, "Minimum gap between moments", "Peaks closer together than this become one moment.",
                            group="clips", unit="s", ge=5, le=600)
     max_candidates: int = opt(40, "Moments per stream", "Most candidate moments looked at per stream. Each costs "
