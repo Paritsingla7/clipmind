@@ -12,14 +12,14 @@ SheeshifyClipz has no licence yet, so no code is copied from it: clipmind rebuil
 |---|---|---|
 | Finding moments | loudness, chat spikes, YouTube "most replayed"; live streams and their DVR | loudness, on-screen motion, speech density, hype words |
 | Clip edges | fixed: N s before the peak, M s after (can cut mid-sentence) | the AI picks the first and last sentence; the code checks the answer |
-| Getting the video | audio first, then only the kept moments | the whole video |
-| Speech to text | AssemblyAI (cloud) or Whisper (local) | Whisper (local, GPU) |
-| AI | Mistral only | 11 providers |
+| Getting the video | audio first, then only the kept moments | the whole video (its downloader can fetch a section, unused so far) |
+| Speech to text | AssemblyAI (cloud) or Whisper (local) | Whisper (local; GPU, or slower on CPU) |
+| AI | Mistral only | 10 providers + any compatible server |
 | Non-gameplay screens | not detected | detected (facecam overlay missing, or a big face = camera shot) |
 | Captions | one style, fully adjustable | 8 named styles with bundled fonts |
 | After clipping | approve / reject, and scoring learns from it | full editor: trim, fix words, layout, overlays |
 | Output | mp4 + json | mp4, thumbnail, srt, description, hashtags, version history |
-| Platforms | Linux, Windows, Mac (Docker); releases with CI | Windows |
+| Platforms | Linux (tested); Windows and Mac packaged, untested; releases with CI | Windows (Python backend mostly portable) |
 | Web security | none (local only) | rejects requests from other sites |
 
 ## Plan (built in this order)
@@ -56,7 +56,7 @@ Written down so they are not lost; none are being built yet.
 ## What SheeshifyClipz could take from clipmind
 
 - **Audio first, sections only.** Analyse from the audio track, then download only the kept moments: about 300 MB
-  instead of about 10 GB for a 6-hour stream.
+  instead of roughly 5-12 GB for a 6-hour stream (estimate).
 - **Chat and "most replayed".** The strongest free signals for finished streams.
 - **Live clipping with DVR catch-up**, instead of recording the next N minutes and then processing.
 - **Learning from reviews.** Approve / reject teaches the scorer.
