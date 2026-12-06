@@ -28,7 +28,7 @@ Each step is its own branch, stacked on the one before, with tests and docs. Sta
 
 | # | Step | Idea from | Why | Status |
 |---|---|---|---|---|
-| 1 | **Request guard**: refuse requests whose Host or Origin is not this app | SheeshifyClipz | any website open in your browser could otherwise call the app's API (start jobs, read keys status, delete streams) | planned |
+| 1 | **Request guard**: refuse requests whose Host or Origin is not this app | SheeshifyClipz | any website open in your browser could otherwise call the app's API (start jobs, read keys status, delete streams) | done |
 | 2 | **Any AI provider**: Mistral, OpenAI, Anthropic, Gemini, Groq, OpenRouter, DeepSeek, xAI, Ollama (local, free) | SheeshifyClipz | users bring the key they have; Ollama needs none | planned |
 | 3 | **Sentence-exact edges**: the AI picks the first and last sentence of each clip; the app checks it still holds the peak and fits the length | SheeshifyClipz | clips no longer start or end mid-sentence | planned |
 | 4 | **Gameplay-only filter**: moments on "starting soon", break or camera-only screens are dropped | SheeshifyClipz | fewer wasted renders and AI requests | planned |

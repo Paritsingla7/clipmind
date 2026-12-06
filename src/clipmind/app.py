@@ -7,13 +7,13 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import feedback, llm, sources
-from .config import REASONS, Settings
+from . import feedback, guard, llm, sources
+from .config import IN_DOCKER, REASONS, Settings
 from .jobs import JobManager
 from .settings_store import SettingsStore
 from .store import Store
@@ -45,6 +45,19 @@ for _j in store.list_jobs():  # threads do not survive a restart
     if _j["status"] in ("queued", "running"):
         store.update_job(_j["id"], status="interrupted", message="server restarted while this was running")
 app = FastAPI(title="clipmind")
+
+
+@app.middleware("http")
+async def _guard(request: Request, call_next) -> Response:
+    """Refuse requests another website makes through the user's browser (see guard.py)."""
+    s = cfg()
+    why = guard.refusal(request.method, request.headers.get("host", ""), request.headers.get("origin"),
+                        request.headers.get("sec-fetch-site"), s.host, s.allowed_hosts, IN_DOCKER)
+    if why:
+        log.warning("refused %s %s: %s", request.method, request.url.path, why)
+        return JSONResponse({"detail": why}, status_code=403)
+    return await call_next(request)
+
 WEB = Path(__file__).parent / "web"
 app.mount("/static", StaticFiles(directory=WEB), name="static")
 

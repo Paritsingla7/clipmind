@@ -352,6 +352,9 @@ class Settings(BaseSettings):
     host: str = opt("127.0.0.1", "Listen address", "127.0.0.1 = only this computer. 0.0.0.0 = your whole network "
                     "(there is no login).", group="app", restart=True, min_length=1)
     port: int = opt(8765, "Port", "Port the app listens on.", group="app", restart=True, ge=1024, le=65535)
+    allowed_hosts: str = opt("", "Other addresses", "Comma-separated names or IPs this app may be opened at, "
+                             "besides this computer (e.g. 192.168.1.20). * allows any. Requests from other "
+                             "websites are always refused.", group="app", advanced=True, max_length=500)
     mistral_api_key: str = opt("", "Mistral API key", "Judges moments and writes titles. Free key: "
                                "https://console.mistral.ai/api-keys", group="ai", secret=True,
                                validation_alias="MISTRAL_API_KEY")

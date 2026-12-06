@@ -283,7 +283,7 @@ def test_api_end_to_end(tmp_path, monkeypatch):
     monkeypatch.setenv("CLIPMIND_FEEDBACK__RETRAIN_DEBOUNCE_S", "3600")
     sys.modules.pop("clipmind.app", None)
     app_mod = importlib.import_module("clipmind.app")
-    client = TestClient(app_mod.app)
+    client = TestClient(app_mod.app, base_url="http://127.0.0.1:8765")  # as the browser opens it
     store = app_mod.store
     job = store.create_job("https://youtu.be/x", "vod")
     store.update_job(job, channel="CarryisLive", status="done")

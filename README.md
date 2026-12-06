@@ -186,6 +186,8 @@ Many clip downloads in a row can trigger YouTube's bot check. The app pauses bet
 
 **Does it upload to YouTube?** No. Approved clips and their titles land in `data/approved/`, ready for you or any upload tool.
 
+**Can other websites reach it?** No. clipmind has no login, so it refuses any request another website tries to make through your browser, and only answers at this computer's own address. To open it from your phone on the same network, set *Listen address* to `0.0.0.0` (Settings → App), or add the address under *Other addresses*.
+
 **It says "confirm you're not a bot".** See [the section above](#if-youtube-says-confirm-youre-not-a-bot).
 
 **Something broke.** [Open an issue](https://github.com/Paritsingla7/clipmind/issues/new/choose) with the log. [CONTRIBUTING.md](CONTRIBUTING.md) says where to find it.
