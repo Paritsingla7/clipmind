@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Tests a built Linux package end to end: install, start, stop, update, uninstall.
-# Usage: packaging/test-linux.sh dist/clipmind-<version>-linux.tar.gz   (port 8765 must be free)
+# Usage: packaging/test-linux.sh dist/clipmind-<version>-linux.tar.gz   (the port, 8765 or CLIPMIND_HOST_PORT, must be free)
 set -euo pipefail
 PKG="$(realpath "$1")"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 export CLIPMIND_HOME="$WORK/home" XDG_DATA_HOME="$WORK/xdg" CLIPMIND_NO_WINDOW=1
-URL=http://127.0.0.1:8765
+URL="http://127.0.0.1:${CLIPMIND_HOST_PORT:-8765}"
 
 tar -C "$WORK" -xzf "$PKG"
 SRC="$(find "$WORK" -maxdepth 1 -name 'clipmind-*-linux' -type d)"
