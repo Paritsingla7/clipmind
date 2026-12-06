@@ -13,7 +13,7 @@
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-blue"></a>
 </p>
 
-<p align="center"><img src="docs/images/shorts.jpg" width="720" alt="Three Shorts made by clipmind: gameplay on top, the streamer's facecam below, captions word by word"></p>
+<p align="center"><img src="docs/images/shorts.jpg" width="720" alt="Three Shorts made by clipmind from a CarryMinati stream: gameplay on top, the facecam below, Hinglish captions word by word"></p>
 
 clipmind watches a stream for you:
 1. It finds the moments worth clipping: shouts, chat spikes and the parts viewers replayed most.
