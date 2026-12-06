@@ -53,7 +53,7 @@ clipmind opens in its own window and adds a **clipmind icon**: on Windows, to th
 - **Live and finished streams.** A live job also clips the part that aired before you started it, up to 6 hours back.
 - **Cheap first, AI second.** It scans audio loudness, chat speed and the *most replayed* graph for free. Only the shortlisted moments go to the AI.
 - **Facecam layout.** It finds the webcam overlay by itself and puts it under the gameplay. Without a webcam it uses a blurred background instead.
-- **Captions word by word**, in English or Hinglish written in Roman script (`kya baat hai`).
+- **Captions word by word**, in English or Hinglish written in Roman script (`kya baat hai`), in ready-made styles (bold pop, headline, clean, boxed, neon, minimal) with their fonts included, or your own font and colours.
 - **YouTube titles:** the streamer's searchable name first, then the game and what happens, with 2 alternatives you can switch to with one click.
 - **Learns from you.** Approve and reject verdicts train a personal scorer. It switches on only once it beats the default rule.
 - **Everything adjustable** on a Settings page: threshold, clip length, caption style, layout, title rules, detection and the AI's guidelines.

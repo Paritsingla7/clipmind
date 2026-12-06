@@ -153,8 +153,9 @@ class DetectSettings(BaseModel):
                            "kept).", group="clips", unit="s", ge=10, le=180)
     scene_filter: Literal["off", "screens", "gameplay"] = opt(
         "screens", "Skip non-gameplay screens", "Checked on each kept moment before rendering. screens = skip "
-        "still screens (starting soon, BRB, loading). gameplay = also skip camera-only shots (gaming channels; "
-        "don't use it for IRL or just-chatting streams). off = render every kept moment.", group="clips")
+        "menus, maps and waiting screens (starting soon, BRB); just-chatting scenes are kept. gameplay = also skip "
+        "just-chatting scenes and camera-only shots (gaming channels; not for IRL streams). off = render every kept "
+        "moment.", group="clips")
     scene_max_share: float = opt(0.6, "Non-gameplay share", "A moment is skipped when at least this share of it "
                                  "is a non-gameplay screen.", group="clips", advanced=True, ge=0.2, le=1, step=0.05)
     min_gap_s: float = opt(45.0, "Minimum gap between moments", "Peaks closer together than this become one moment.",
@@ -186,6 +187,10 @@ class ScoreSettings(BaseModel):
 
 class CaptionSettings(BaseModel):
     enabled: bool = opt(True, "Burn in captions", "Word-by-word captions on every clip.", group="captions")
+    style: Literal["custom", "bold-pop", "headline", "clean", "boxed", "neon", "minimal"] = opt(
+        "custom", "Caption style", "A ready-made look with its own font, colours and size. custom = the font, "
+        "colour and size settings below. Height, timing and on/off always come from the settings below.",
+        group="captions")
     font: str = opt("DejaVu Sans", "Font", "Any font installed on this computer.", group="captions", min_length=1)
     size: int = opt(74, "Font size", "Size on the 1080-wide frame.", group="captions", unit="px", ge=24, le=200)
     max_words: int = opt(3, "Words per line", "Most words shown at once.", group="captions", ge=1, le=8)

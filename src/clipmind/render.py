@@ -4,6 +4,7 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
+from .captions import FONTS_DIR
 from .config import RenderSettings
 from .facecam import Box
 
@@ -46,7 +47,7 @@ def build_filter(src_w: int, src_h: int, cam: Box | None, cfg: RenderSettings,
         ]
     last = "v"
     if ass is not None:
-        parts.append(f"[{last}]subtitles='{_esc(ass)}'[vs]")
+        parts.append(f"[{last}]subtitles='{_esc(ass)}':fontsdir='{_esc(FONTS_DIR)}'[vs]")
         last = "vs"
     parts.append(f"[{last}]format=yuv420p[out]")
     return ";".join(parts)
