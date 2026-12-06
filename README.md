@@ -107,6 +107,7 @@ python3 -m venv .venv
    - **AssemblyAI** transcribes every candidate in **one** upload. Local faster-whisper is the fallback.
    - Hindi is romanized to Hinglish (`क्या बात है` → `kya baat hai`).
    - **The AI judge** (Mistral `ministral-14b` by default, or any provider you choose) scores each clip 0–10, writes a title in the streamer's language and gives a one-line reason.
+   - **Sentence-exact edges:** in the same request, the AI picks the clip's first and last sentence, so it starts at the setup and ends right after the payoff. The pick is used only if it still holds the peak and lasts 12–60 s; otherwise the clip keeps its window. No extra AI requests.
 4. **Final score** = 0.4 × signal strength + 0.6 × AI score. A score of **6.0 or more** means the clip is kept and rendered. Everything else is listed under "All candidates" without being rendered.
 5. **Render:** 1080×1920.
    - If a facecam is found, gameplay goes on top and the facecam is enlarged below it. The webcam is found by locating a face that stays in the same corner across 12 sampled frames. Its exact rectangle comes from the overlay's borders, which stay sharp over time while the gameplay moves.

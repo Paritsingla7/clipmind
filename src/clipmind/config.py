@@ -144,6 +144,13 @@ class DetectSettings(BaseModel):
                        unit="s", ge=3, le=120)
     post_s: float = opt(14.0, "Seconds after the peak", "How much payoff each clip keeps after the peak.",
                         group="clips", unit="s", ge=2, le=90)
+    smart_edges: bool = opt(True, "Start and end on whole sentences", "The AI picks the first and last sentence "
+                            "of each clip inside the window above, so clips never start or end mid-sentence. Off = "
+                            "the fixed window. Uses no extra AI requests.", group="clips")
+    min_len_s: float = opt(12.0, "Shortest clip", "A sentence pick shorter than this is ignored (the window is "
+                           "kept).", group="clips", unit="s", ge=5, le=120)
+    max_len_s: float = opt(60.0, "Longest clip", "A sentence pick longer than this is ignored (the window is "
+                           "kept).", group="clips", unit="s", ge=10, le=180)
     min_gap_s: float = opt(45.0, "Minimum gap between moments", "Peaks closer together than this become one moment.",
                            group="clips", unit="s", ge=5, le=600)
     max_candidates: int = opt(40, "Moments per stream", "Most candidate moments looked at per stream. Each costs "
@@ -411,6 +418,8 @@ class Settings(BaseSettings):
             p["titles.ideal_max"] = f"can't exceed the maximum length ({t.hard_max})"
         if d.pre_s + d.post_s > 180:
             p["detect.post_s"] = f"clips would be {d.pre_s + d.post_s:g} s; YouTube Shorts allow at most 180 s"
+        if d.min_len_s >= d.max_len_s:
+            p["detect.max_len_s"] = "must be longer than the shortest clip"
         if fb.min_labels < 2 * fb.min_per_class:
             p["feedback.min_labels"] = f"needs at least {2 * fb.min_per_class} (approvals + rejections required)"
         if fb.cv_folds > fb.min_per_class:

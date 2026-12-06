@@ -10,6 +10,7 @@ import time
 
 import httpx
 
+from . import edges
 from .config import Settings, fill
 from .models import Candidate
 from .providers import Resolved, resolve
@@ -17,6 +18,11 @@ from .providers import Resolved, resolve
 log = logging.getLogger(__name__)
 
 REPLY_FORMAT = """Return ONLY JSON: {"clips":[{"id":<int>,"score":<number>,"title":<string>,"reason":<short string>,"tags":[<up to 4 hashtags without #>]}]}"""
+EDGES_RULE = """EDGES: each clip's speech is given as numbered units ("u", "t" = seconds from the clip start). Also pick
+start_unit and end_unit: the clip should start at the first unit of the setup (no dead air or unrelated talk before
+it) and end right after the payoff or reaction. The clip must include the moment at peak_at_s and should last
+{min_len}-{max_len} s. If the whole window is right, use the first and last unit."""
+REPLY_FORMAT_EDGES = """Return ONLY JSON: {"clips":[{"id":<int>,"score":<number>,"start_unit":<int>,"end_unit":<int>,"title":<string>,"reason":<short string>,"tags":[<up to 4 hashtags without #>]}]}"""
 
 
 class RateLimiter:
@@ -70,7 +76,12 @@ class LLMJudge:
 
     def rubric(self) -> str:
         """The user-editable judging guidelines plus the reply format the parser relies on."""
-        return fill(self.s.score.judge_guidance, pre_s=round(self.s.detect.pre_s)) + "\n" + REPLY_FORMAT
+        d = self.s.detect
+        guidance = fill(self.s.score.judge_guidance, pre_s=round(d.pre_s))
+        if d.smart_edges:
+            return (guidance + "\n" + fill(EDGES_RULE, min_len=round(d.min_len_s), max_len=round(d.max_len_s))
+                    + "\n" + REPLY_FORMAT_EDGES)
+        return guidance + "\n" + REPLY_FORMAT
 
     def _request(self, system: str, user: str, max_tokens: int, temperature: float,
                  json_mode: bool) -> httpx.Response:
@@ -136,9 +147,17 @@ class LLMJudge:
         if not self.enabled or not cands:
             return
         items = []
+        smart = self.s.detect.smart_edges
+        unit_lists = [edges.units(c.words) if smart else [] for c in cands]
         for i, c in enumerate(cands):
-            items.append({"id": i, "language": c.language, "length_s": round(c.end_s - c.start_s),
-                          "detector_signals": c.reasons, "transcript": c.transcript[:1500] or "(no speech)"})
+            item: dict = {"id": i, "language": c.language, "length_s": round(c.end_s - c.start_s),
+                          "detector_signals": c.reasons}
+            if unit_lists[i]:
+                item["peak_at_s"] = round(c.peak_s - c.start_s, 1)
+                item["units"] = edges.for_prompt(c, unit_lists[i], 1500)
+            else:
+                item["transcript"] = c.transcript[:1500] or "(no speech)"
+            items.append(item)
         user = f"Stream: {title} (channel: {channel})\nClips:\n" + json.dumps(items, ensure_ascii=False)
         if examples:
             try:
@@ -171,6 +190,9 @@ class LLMJudge:
                 c.llm_reason = str(row.get("reason", ""))[:240] or None
                 c.llm_tags = [str(t).lstrip("#") for t in row.get("tags", [])][:4]
                 c.fewshot = bool(examples)
+                if unit_lists[int(row["id"])] and "start_unit" in row:
+                    edges.apply(c, unit_lists[int(row["id"])], row.get("start_unit"), row.get("end_unit"),
+                                self.s.detect.min_len_s, self.s.detect.max_len_s)
             except (KeyError, ValueError, IndexError):
                 continue
 
