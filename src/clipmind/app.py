@@ -15,6 +15,7 @@ from pydantic import BaseModel
 from . import feedback, guard, llm, sources
 from .config import IN_DOCKER, REASONS, Settings
 from .jobs import JobManager
+from .providers import resolve
 from .settings_store import SettingsStore
 from .store import Store
 
@@ -95,8 +96,10 @@ def settings_page() -> str:
 def get_cfg() -> dict:
     """Short summary for the review page header."""
     s = cfg()
+    ai = resolve(s)
     return {"threshold": s.score.threshold, "transcriber": s.transcriber,
-            "llm_model": s.score.llm_model, "mistral": bool(s.mistral_api_key),
+            "llm_model": ai.model, "llm_provider": ai.provider.label, "llm_key_url": ai.provider.key_url,
+            "llm": ai.ready, "llm_key_field": "Mistral API key" if ai.name == "mistral" else "AI API key",
             "assemblyai": bool(s.assemblyai_api_key), "reasons": REASONS[1:],
             "learn_reasons": s.feedback.learn_reasons, "settings_problem": config.problem}
 

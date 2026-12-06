@@ -30,6 +30,8 @@ It runs on your own computer. All you need are two free API keys.
 
 **1. Get two free API keys:**
 - **Mistral** judges clips and writes titles: [console.mistral.ai/api-keys](https://console.mistral.ai/api-keys).
+  Already have another AI key? OpenAI, Anthropic, Gemini, Groq, OpenRouter, DeepSeek and xAI work too, and
+  [Ollama](https://ollama.com) runs on your own computer with no key (Settings → Speech & AI → *AI provider*).
 - **AssemblyAI** turns speech into text: [assemblyai.com/dashboard/api-keys](https://www.assemblyai.com/dashboard/api-keys).
 
 **2. Install and open clipmind.** Pick one:
@@ -104,7 +106,7 @@ python3 -m venv .venv
 3. **Understanding** (candidates only, never the whole stream):
    - **AssemblyAI** transcribes every candidate in **one** upload. Local faster-whisper is the fallback.
    - Hindi is romanized to Hinglish (`क्या बात है` → `kya baat hai`).
-   - **Mistral** (`ministral-14b`) scores each clip 0–10, writes a title in the streamer's language and gives a one-line reason.
+   - **The AI judge** (Mistral `ministral-14b` by default, or any provider you choose) scores each clip 0–10, writes a title in the streamer's language and gives a one-line reason.
 4. **Final score** = 0.4 × signal strength + 0.6 × AI score. A score of **6.0 or more** means the clip is kept and rendered. Everything else is listed under "All candidates" without being rendered.
 5. **Render:** 1080×1920.
    - If a facecam is found, gameplay goes on top and the facecam is enlarged below it. The webcam is found by locating a face that stays in the same corner across 12 sampled frames. Its exact rectangle comes from the overlay's borders, which stay sharp over time while the gameplay moves.
@@ -174,7 +176,7 @@ Many clip downloads in a row can trigger YouTube's bot check. The app pauses bet
 
 ## Free-tier limits this is built around
 
-- **Mistral:** free keys allow about 2 requests a minute on the small `ministral-*` models. Candidates are batched 8 per request, and one rate limiter is shared by all jobs.
+- **Mistral:** free keys allow about 2 requests a minute on the small `ministral-*` models. Candidates are batched 8 per request, and one rate limiter is shared by all jobs. Other providers start at their usual free-tier rate (*AI requests per minute* = 0); set your plan's real limit to go faster.
 - **AssemblyAI:** new accounts get free credit. A typical stream sends about 30 minutes of candidate audio, which costs a few cents.
 - **YouTube:** live chat and downloads go through yt-dlp and the web chat endpoint, so no API quota is used.
 

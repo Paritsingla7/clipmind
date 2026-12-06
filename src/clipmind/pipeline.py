@@ -13,7 +13,7 @@ from . import captions, detect, feedback, render, romanize, score, sources, titl
 from .audio_store import WavPcm
 from .config import Settings
 from .facecam import Box, detect_facecam
-from .llm import MistralJudge
+from .llm import LLMJudge
 from .models import Candidate, SourceInfo
 from .store import Store
 
@@ -26,7 +26,7 @@ class Cancelled(Exception):
 
 
 # ---------------------------------------------------------------- shared stages
-def understand(cands: list[Candidate], pcm, info: SourceInfo, s: Settings, judge: MistralJudge,
+def understand(cands: list[Candidate], pcm, info: SourceInfo, s: Settings, judge: LLMJudge,
                progress: Progress | None = None, learner: feedback.Learner | None = None) -> None:
     """Transcribe -> romanize Hindi -> LLM judge -> final score & keep/drop, in place.
 
@@ -120,7 +120,7 @@ def run_vod_job(job_id: str, url: str, s: Settings, store: Store, stop: threadin
         signals = [n for n, ok in (("audio", True), ("chat", bool(chat)), ("most-replayed", bool(info.heatmap))) if ok]
         progress(0.35, f"{len(cands)} candidate moments from {', '.join(signals)}; transcribing")
 
-        judge = MistralJudge(s)
+        judge = LLMJudge(s)
         learner = feedback.get_learner(store, s)
         understand(cands, pcm, info, s, judge, progress, learner)
         explore = learner.pick_exploration(cands)
@@ -266,7 +266,7 @@ def run_retitle_job(job_id: str, s: Settings, store: Store, stop: threading.Even
                          message=f"writing YouTube titles for {len(cands)} clips")
         if stop.is_set():
             raise Cancelled()
-        n = titles.refine_titles(cands, info, MistralJudge(s), s)
+        n = titles.refine_titles(cands, info, LLMJudge(s), s)
         for r, c in zip(rows, cands):
             if c.yt_title:
                 store.set_clip_title(r["id"], c.yt_title, c.title_options, hook=c.llm_title)

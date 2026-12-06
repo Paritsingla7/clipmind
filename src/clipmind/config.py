@@ -14,6 +14,8 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from .providers import MISTRAL_MODEL_PREFIXES
+
 ROOT = Path(__file__).resolve().parents[2]  # .../clipmind
 PARENT_ENV = ROOT.parent / ".env"  # older layout: a shared .env one level up, still read if it exists
 # where API keys pasted on the Settings page are written: .env in this folder, or CLIPMIND_KEYS_FILE (Docker: /data/.env)
@@ -156,12 +158,14 @@ class ScoreSettings(BaseModel):
                           complement="score.w_llm")
     w_llm: float = opt(0.6, "Weight: AI judge", "Share of the score from the AI's verdict. Adds up to 1 with the "
                        "signal weight.", group="clips", ge=0, le=1, step=0.05, complement="score.w_signal")
-    llm_model: str = opt("ministral-14b-latest", "Mistral model", "Model that judges moments and writes titles. "
-                         "Your key's free tier allows the ministral models.", group="ai", min_length=1)
+    llm_model: str = opt("", "AI model", "Model that judges moments and writes titles. Empty = the provider's "
+                         "recommended model (Mistral: ministral-14b-latest, a free-tier model).", group="ai",
+                         max_length=200)
     llm_batch_size: int = opt(8, "Moments per AI request", "Bigger batches use fewer requests but fail more often.",
                               group="ai", advanced=True, ge=1, le=20)
-    llm_requests_per_minute: int = opt(2, "AI requests per minute", "Your Mistral plan's rate limit. Shared by "
-                                       "every job.", group="ai", ge=1, le=600)
+    llm_requests_per_minute: int = opt(0, "AI requests per minute", "Your AI plan's rate limit, shared by every "
+                                       "job. 0 = the provider's usual free-tier rate (Mistral: 2).", group="ai",
+                                       ge=0, le=600)
     judge_guidance: str = opt(JUDGE_GUIDANCE, "AI judging guidelines", "What the AI judge is told about a good "
                               "clip. {pre_s} is filled in. The reply format is fixed by the app.", group="ai",
                               advanced=True, kind="text", min_length=20, max_length=6000)
@@ -355,6 +359,16 @@ class Settings(BaseSettings):
     allowed_hosts: str = opt("", "Other addresses", "Comma-separated names or IPs this app may be opened at, "
                              "besides this computer (e.g. 192.168.1.20). * allows any. Requests from other "
                              "websites are always refused.", group="app", advanced=True, max_length=500)
+    llm_provider: Literal["mistral", "openai", "anthropic", "gemini", "groq", "openrouter", "deepseek", "xai",
+                          "ollama"] = opt("mistral", "AI provider", "Who judges moments and writes titles. Mistral "
+                                          "uses the Mistral key below; every other provider uses the AI API key. "
+                                          "Ollama runs on this computer and needs no key.", group="ai")
+    llm_api_key: str = opt("", "AI API key", "Key for the AI provider when it is not Mistral (OpenAI, Anthropic, "
+                           "Gemini, Groq, OpenRouter, DeepSeek or xAI).", group="ai", secret=True,
+                           validation_alias="LLM_API_KEY")
+    llm_base_url: str = opt("", "AI API address", "Empty = the provider's own address. Set it for a proxy, a "
+                            "compatible server, or Ollama on another computer.", group="ai", advanced=True,
+                            pattern=r"^(https?://.*)?$")
     mistral_api_key: str = opt("", "Mistral API key", "Judges moments and writes titles. Free key: "
                                "https://console.mistral.ai/api-keys", group="ai", secret=True,
                                validation_alias="MISTRAL_API_KEY")
@@ -403,6 +417,10 @@ class Settings(BaseSettings):
             p["feedback.cv_folds"] = "can't exceed 'of each kind' (each fold needs one of each)"
         if not set(fb.learn_reasons) <= set(REASONS):
             p["feedback.learn_reasons"] = "unknown reason"
+        model = self.score.llm_model.strip().lower()
+        if self.llm_provider not in ("mistral", "openrouter") and model.startswith(MISTRAL_MODEL_PREFIXES):
+            p["score.llm_model"] = (f"{self.score.llm_model} is a Mistral model; clear it to use "
+                                    f"{self.llm_provider}'s recommended one")
         if self.render.height <= self.render.width:
             p["render.height"] = "a vertical clip must be taller than it is wide"
         return p

@@ -1,4 +1,5 @@
-"""Mistral client with a polite rate limiter, used for judging clips (text-only batches)."""
+"""AI client (any provider in providers.py) with a polite shared rate limiter, used for judging clips, writing
+titles and romanizing Hindi. Every request is text in, JSON out."""
 from __future__ import annotations
 
 import json
@@ -11,6 +12,7 @@ import httpx
 
 from .config import Settings, fill
 from .models import Candidate
+from .providers import Resolved, resolve
 
 log = logging.getLogger(__name__)
 
@@ -36,45 +38,80 @@ _LIMITERS: dict[str, RateLimiter] = {}
 
 
 def limiter_for(s: Settings) -> RateLimiter:
-    """The shared limiter for this API key, at the currently configured rate."""
-    lim = _LIMITERS.setdefault(s.mistral_api_key[-6:], RateLimiter(s.score.llm_requests_per_minute))
-    lim.interval = 60.0 / max(1, s.score.llm_requests_per_minute)
+    """The shared limiter for this provider and key, at the currently configured rate."""
+    r = resolve(s)
+    lim = _LIMITERS.setdefault(f"{r.name}:{r.key[-6:]}", RateLimiter(r.rpm))
+    lim.interval = 60.0 / max(1, r.rpm)
     return lim
 
 
-class MistralJudge:
+def parse_json(text: str) -> dict:
+    """The JSON object in a reply, also when the model wrapped it in a code fence or a sentence."""
+    text = re.sub(r"^```(?:json)?|```$", "", text.strip(), flags=re.MULTILINE).strip()
+    try:
+        out = json.loads(text)
+    except json.JSONDecodeError:
+        a, b = text.find("{"), text.rfind("}")
+        if a < 0 or b <= a:
+            raise
+        out = json.loads(text[a:b + 1])
+    if not isinstance(out, dict):
+        raise TypeError("reply is not a JSON object")
+    return out
+
+
+class LLMJudge:
     def __init__(self, settings: Settings):
         self.s = settings
-        # one limiter per API key, shared by every job (the free tier limit is per key)
+        self.p: Resolved = resolve(settings)
+        # one limiter per provider and key, shared by every job (free-tier limits are per key)
         self.limiter = limiter_for(settings)
-        self.enabled = bool(settings.mistral_api_key)
+        self.enabled = self.p.ready
 
     def rubric(self) -> str:
         """The user-editable judging guidelines plus the reply format the parser relies on."""
         return fill(self.s.score.judge_guidance, pre_s=round(self.s.detect.pre_s)) + "\n" + REPLY_FORMAT
 
-    def _post(self, payload: dict) -> dict:
-        headers = {"Authorization": f"Bearer {self.s.mistral_api_key}"}
+    def _request(self, system: str, user: str, max_tokens: int, temperature: float,
+                 json_mode: bool) -> httpx.Response:
+        p = self.p
+        if p.provider.style == "anthropic":
+            # temperature is left at the model's default: newer Claude models refuse some sampling settings
+            return httpx.post(f"{p.base_url}/messages", timeout=120, json={
+                "model": p.model, "max_tokens": max_tokens, "system": system,
+                "messages": [{"role": "user", "content": user}]},
+                headers={"x-api-key": p.key, "anthropic-version": "2023-06-01"})
+        payload: dict = {"model": p.model, "temperature": temperature, "max_tokens": max_tokens,
+                         "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
+        if json_mode:
+            payload["response_format"] = {"type": "json_object"}
+        headers = {"Authorization": f"Bearer {p.key}"} if p.key else {}
+        return httpx.post(f"{p.base_url}/chat/completions", json=payload, headers=headers, timeout=120)
+
+    def _complete(self, system: str, user: str, max_tokens: int, temperature: float) -> str:
+        """One request through the shared limiter, with waits on rate limits. Returns the reply text."""
+        json_mode = self.p.provider.json_mode
         for attempt in range(5):
             self.limiter.wait()
-            r = httpx.post(f"{self.s.mistral_base_url}/chat/completions", json=payload,
-                           headers=headers, timeout=90)
+            r = self._request(system, user, max_tokens, temperature, json_mode)
             if r.status_code == 429:
                 time.sleep(min(60, 15 * (attempt + 1)))
                 continue
+            if r.status_code == 400 and json_mode and "response_format" in r.text:
+                json_mode = False  # a model without JSON mode: the prompt still asks for JSON only
+                continue
             r.raise_for_status()
-            return r.json()
-        raise RuntimeError("Mistral rate limit not clearing after retries")
+            d = r.json()
+            if self.p.provider.style == "anthropic":
+                return "".join(b.get("text", "") for b in d.get("content", []) if b.get("type") == "text")
+            return d["choices"][0]["message"]["content"] or ""
+        raise RuntimeError(f"{self.p.provider.label} rate limit not clearing after retries")
 
     def chat_json(self, system: str, user: str, max_tokens: int = 1500, temperature: float = 0.4) -> dict:
-        """One JSON-mode request through the shared rate limiter. Raises on failure; callers decide the fallback."""
+        """One JSON request through the shared rate limiter. Raises on failure; callers decide the fallback."""
         if not self.enabled:
-            raise RuntimeError("no Mistral key")
-        payload = {"model": self.s.score.llm_model, "temperature": temperature, "max_tokens": max_tokens,
-                   "response_format": {"type": "json_object"},
-                   "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
-        text = self._post(payload)["choices"][0]["message"]["content"]
-        return json.loads(re.sub(r"^```(?:json)?|```$", "", text.strip(), flags=re.MULTILINE).strip())
+            raise RuntimeError(f"no {self.p.provider.label} key")
+        return parse_json(self._complete(system, user, max_tokens, temperature))
 
     def romanize_words(self, words: list[str]) -> dict[str, str]:
         """Devanagari -> casual Roman Hinglish spelling, as used in YouTube comments."""
@@ -82,14 +119,8 @@ class MistralJudge:
                   "(e.g. क्या->kya, भाई->bhai, गाड़ी->gaadi, नहीं->nahi, है->hai). English words written in "
                   "Devanagari go back to normal English spelling (e.g. गेम->game). Return ONLY JSON "
                   '{"map": {"<word>": "<roman>"}} with every input word.')
-        payload = {"model": self.s.score.llm_model, "temperature": 0, "max_tokens": 6000,
-                   "response_format": {"type": "json_object"},
-                   "messages": [{"role": "system", "content": prompt},
-                                {"role": "user", "content": json.dumps(words, ensure_ascii=False)}]}
         try:
-            data = self._post(payload)
-            text = data["choices"][0]["message"]["content"]
-            m = json.loads(re.sub(r"^```(?:json)?|```$", "", text.strip(), flags=re.MULTILINE).strip()).get("map", {})
+            m = self.chat_json(prompt, json.dumps(words, ensure_ascii=False), max_tokens=6000, temperature=0).get("map", {})
             return {k: str(v).strip() for k, v in m.items() if isinstance(v, (str, int)) and str(v).strip()}
         except Exception as e:
             log.warning("LLM romanization failed: %s", e)
@@ -117,14 +148,8 @@ class MistralJudge:
             except (TypeError, ValueError) as e:
                 log.warning("could not add reviewer examples, judging without them: %s", e)
                 examples = None
-        payload = {"model": self.s.score.llm_model, "temperature": 0.2, "max_tokens": 1400,
-                   "response_format": {"type": "json_object"},
-                   "messages": [{"role": "system", "content": self.rubric()}, {"role": "user", "content": user}]}
         try:
-            data = self._post(payload)
-            text = data["choices"][0]["message"]["content"]
-            text = re.sub(r"^```(?:json)?|```$", "", text.strip(), flags=re.MULTILINE).strip()
-            parsed = json.loads(text)
+            parsed = self.chat_json(self.rubric(), user, max_tokens=1400, temperature=0.2)
         except Exception as e:
             # broken/truncated JSON or a timeout: smaller requests usually succeed, so split and retry
             if _depth < 3 and len(cands) > 1:
@@ -148,3 +173,6 @@ class MistralJudge:
                 c.fewshot = bool(examples)
             except (KeyError, ValueError, IndexError):
                 continue
+
+
+MistralJudge = LLMJudge  # the name it had when Mistral was the only provider
