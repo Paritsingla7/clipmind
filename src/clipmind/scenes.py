@@ -24,8 +24,10 @@ log = logging.getLogger(__name__)
 
 W, H = 320, 180
 STEP_S = 2.0
-STATIC_DIFF = 1.2     # mean change (0-255) between frames 2 s apart below which the screen is still
+CHANGE = 30           # a pixel "changes" if its brightness moves this much (0-255) at some point in the clip
+SCREEN_SHARE = 0.2    # less of the picture than this ever changes: a menu, map, or (animated) waiting screen
 BIG_FACE = 0.11       # a face this wide (share of the frame) is a camera shot
+FACE = 0.06           # a face this wide makes a low-motion scene a camera scene (just chatting), not a screen
 
 
 def frames(src: Path, start: float, length: float) -> np.ndarray:
@@ -40,39 +42,48 @@ def frames(src: Path, start: float, length: float) -> np.ndarray:
 _cascade: cv2.CascadeClassifier | None = None
 
 
-def big_faces(gray: np.ndarray) -> list[tuple[int, int, int, int]]:
+def faces(gray: np.ndarray, min_share: float) -> list[tuple[int, int, int, int]]:
     global _cascade
     if _cascade is None:
         _cascade = cv2.CascadeClassifier(cv2.data.haarcascades +  # type: ignore[attr-defined]
                                          "haarcascade_frontalface_default.xml")
-    side = int(W * BIG_FACE)
+    side = int(W * min_share)
     return [tuple(int(v) for v in f) for f in  # type: ignore[misc]
             _cascade.detectMultiScale(cv2.equalizeHist(gray), 1.1, 5, minSize=(side, side))]
 
 
+def _face_outside_cam(fr: np.ndarray, min_share: float, cam: Box | None, src_w: int, src_h: int) -> np.ndarray:
+    """Per frame: a face at least `min_share` wide that is not the facecam overlay."""
+    out = np.zeros(len(fr), bool)
+    for i, g in enumerate(fr):
+        for x, y, w, h in faces(g, min_share):
+            cx, cy = (x + w / 2) * src_w / W, (y + h / 2) * src_h / H
+            if not (cam is not None and cam.x <= cx <= cam.x + cam.w and cam.y <= cy <= cam.y + cam.h):
+                out[i] = True
+                break
+    return out
+
+
 def judge(fr: np.ndarray, mode: str, cam: Box | None, src_w: int, src_h: int) -> tuple[float, str]:
-    """(share of frames that are not gameplay, what they mostly are)."""
+    """(share of the clip that is not gameplay, what it is).
+
+    A screen (menu, map, starting soon, BRB, even animated): less than SCREEN_SHARE of the picture ever changes,
+    while gameplay moves the camera and changes nearly all of it. A low-motion scene with a face in it is a
+    camera scene (just chatting): dropped only in "gameplay" mode. "gameplay" mode also drops camera shots
+    (a big face outside the facecam overlay) frame by frame.
+    """
     n = len(fr)
     if n < 3 or mode == "off":
         return 0.0, ""
-    still = np.zeros(n, bool)
-    diffs = np.abs(np.diff(fr.astype(np.int16), axis=0)).mean(axis=(1, 2))
-    for i, d in enumerate(diffs):          # a frame is still if it barely differs from its neighbour
-        if d < STATIC_DIFF:
-            still[i] = still[i + 1] = True
-    camera = np.zeros(n, bool)
+    changing = float(((fr.max(axis=0).astype(np.int16) - fr.min(axis=0)) > CHANGE).mean())
+    if changing < SCREEN_SHARE:
+        if mode == "gameplay":
+            return 1.0, "menu, map or waiting screen"
+        with_face = _face_outside_cam(fr, FACE, cam, src_w, src_h).mean() >= 0.3
+        return (0.0, "camera scene") if with_face else (1.0, "menu, map or waiting screen")
     if mode == "gameplay":
-        for i, g in enumerate(fr):
-            for x, y, w, h in big_faces(g):
-                cx, cy = (x + w / 2) * src_w / W, (y + h / 2) * src_h / H
-                in_cam = cam is not None and cam.x <= cx <= cam.x + cam.w and cam.y <= cy <= cam.y + cam.h
-                if not in_cam:
-                    camera[i] = True
-                    break
-    bad = still | camera
-    share = float(bad.mean())
-    kind = "still screen" if still.sum() >= camera.sum() else "camera shot"
-    return share, kind
+        return float(_face_outside_cam(fr, BIG_FACE, cam, src_w, src_h).mean()), "camera shot"
+    return 0.0, ""
 
 
 def keep(c: Candidate, src: Path, src_offset_s: float, cam: Box | None, size: tuple[int, int],
