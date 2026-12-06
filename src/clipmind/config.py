@@ -33,6 +33,7 @@ GROUPS: dict[str, str] = {
     "layout": "Layout & video",
     "titles": "YouTube titles",
     "detect": "Moment detection",
+    "publish": "Publishing",
     "learning": "Learning from reviews",
     "live": "Live streams",
     "ai": "Speech & AI",
@@ -45,6 +46,7 @@ GROUP_HELP: dict[str, str] = {
     "layout": "The vertical frame: facecam below gameplay or a blurred background, and encoding quality.",
     "titles": "Searchable YouTube titles for kept clips.",
     "detect": "How loud reactions, chat spikes and 'most replayed' peaks are turned into candidate moments.",
+    "publish": "What every approved clip comes with in the data/approved folder.",
     "learning": "How your Approve / Reject verdicts tune the scoring over time.",
     "live": "Recording live streams, and clipping the part that aired before you started.",
     "ai": "API keys, speech-to-text and the AI judge.",
@@ -273,6 +275,18 @@ class TitleSettings(BaseModel):
                         max_length=6000)
 
 
+class PublishSettings(BaseModel):
+    """The hand-off folder for approved clips (see publish.py)."""
+    description: bool = opt(True, "Description", "A ready-to-paste description (.txt): title, a link to the moment "
+                            "in the original stream, hashtags.", group="publish")
+    credit: bool = opt(True, "Credit the streamer", "Name the streamer and link the moment in the original stream "
+                       "in the description. Most streamers ask clippers for this.", group="publish")
+    hashtags: str = opt("#shorts", "Extra hashtags", "Added after the AI's hashtags (8 at most in all).",
+                        group="publish", max_length=200)
+    srt: bool = opt(True, "Subtitle file", "An .srt file, for platforms that take one.", group="publish")
+    thumbnail: bool = opt(True, "Thumbnail", "A .jpg from the peak of the clip.", group="publish")
+
+
 class FeedbackSettings(BaseModel):
     """Learning from Approve/Reject (see docs/feedback-loop.md)."""
     enabled: bool = opt(True, "Learn from my reviews", "Tune scoring from your Approve/Reject verdicts once enough "
@@ -404,6 +418,7 @@ class Settings(BaseSettings):
     render: RenderSettings = RenderSettings()
     facecam: FacecamSettings = FacecamSettings()
     titles: TitleSettings = TitleSettings()
+    publish: PublishSettings = PublishSettings()
     feedback: FeedbackSettings = FeedbackSettings()
     live: LiveSettings = LiveSettings()
     downloads: DownloadSettings = DownloadSettings()

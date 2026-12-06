@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import feedback, guard, llm, sources
+from . import feedback, guard, llm, publish, sources
 from .config import IN_DOCKER, REASONS, Settings
 from .jobs import JobManager
 from .providers import resolve
@@ -228,27 +228,15 @@ def review(cid: str, body: Review) -> dict:
 
 
 def _export(cid: str) -> None:
-    """Approved clips are copied (with their metadata) to one folder: the hand-off to the upload side."""
+    """Approved clips go to one folder with their metadata, description, subtitles and thumbnail: the hand-off to
+    the upload side (publish.py). Anything else is removed from it."""
     c = store.get_clip(cid)
     if not c:
         return
-    out = cfg().data_dir / "approved"
-    out.mkdir(exist_ok=True)
-    stem = f"{c['job_id']}_{cid}"
-    if c["review"] == "approved" and c["clip_path"] and Path(c["clip_path"]).exists():
-        if not (out / f"{stem}.mp4").exists():
-            shutil.copy2(c["clip_path"], out / f"{stem}.mp4")
-        job = store.get_job(c["job_id"]) or {}
-        data = json.loads(c["data"] or "{}")
-        meta = {"title": c["title"], "hook": data.get("hook"), "title_options": data.get("title_options") or [],
-                "tags": json.loads(c["tags"] or "[]"), "score": c["final_score"],
-                "reason": c["reason"], "language": c["language"], "source_url": job.get("url"),
-                "source_title": job.get("title"), "channel": job.get("channel"),
-                "source_start_s": c["start_s"], "source_end_s": c["end_s"], "transcript": c["transcript"]}
-        (out / f"{stem}.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2))
-    else:
-        (out / f"{stem}.mp4").unlink(missing_ok=True)
-        (out / f"{stem}.json").unlink(missing_ok=True)
+    try:
+        publish.export(c, store.get_job(c["job_id"]) or {}, cfg().data_dir / "approved", cfg().publish)
+    except Exception as e:  # the review itself is saved either way
+        log.warning("hand-off export failed for %s: %s", cid, e)
 
 
 class Title(BaseModel):

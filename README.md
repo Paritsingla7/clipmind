@@ -149,7 +149,17 @@ Details: `docs/feedback-loop.md`.
 
 ## Review → hand-off
 
-Clicking **Approve** copies the clip and a JSON file into `data/approved/`. The JSON holds the title, the hook, the alternative titles, the tags, score, transcript and source link. If you later switch the title, the JSON is updated too. Uploading is out of scope here: that folder is the hand-off to the upload side.
+Clicking **Approve** puts everything an upload needs into `data/approved/`:
+
+| File | What it is |
+|---|---|
+| `.mp4` | the clip |
+| `.txt` | a ready-to-paste description: the title, a link to the moment in the original stream (credit to the streamer), and hashtags |
+| `.srt` | subtitles, for platforms that take a caption file |
+| `.jpg` | a thumbnail from the peak of the clip |
+| `.json` | everything else: hook, alternative titles, tags, score, transcript, source |
+
+If you later switch the title, the files are updated too; un-approving removes them. Each extra file can be turned off under **Settings → Publishing**. Uploading is out of scope here: that folder is the hand-off to the upload side.
 
 ## Settings
 
@@ -188,7 +198,7 @@ Many clip downloads in a row can trigger YouTube's bot check. The app pauses bet
 
 **Whose streams can I clip?** Any public YouTube stream, live or finished. You're responsible for having the right to post what you clip. Many streamers welcome clippers, but check their rules.
 
-**Does it upload to YouTube?** No. Approved clips and their titles land in `data/approved/`, ready for you or any upload tool.
+**Does it upload to YouTube?** No. Approved clips land in `data/approved/` with a description, hashtags, subtitles and a thumbnail, ready for you or any upload tool.
 
 **Can other websites reach it?** No. clipmind has no login, so it refuses any request another website tries to make through your browser, and only answers at this computer's own address. To open it from your phone on the same network, set *Listen address* to `0.0.0.0` (Settings → App), or add the address under *Other addresses*.
 
