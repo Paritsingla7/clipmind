@@ -32,3 +32,4 @@ $out = cmd /c "`"$Pkg\start.bat`" < NUL" 2>&1 | Out-String
 Check ($out -match 'clipmind uses port 8766') "start.bat moves to 8766`n$out"
 $other.Stop()
 Write-Host 'Windows launcher OK'
+exit 0   # start.bat's own exit code (Docker can't start the Linux image here) is not the test's
