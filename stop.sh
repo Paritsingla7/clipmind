@@ -14,7 +14,8 @@ for p in $(pgrep -f "python -m clipmind serve" || true); do
   [ "$(readlink "/proc/$p/cwd" 2>/dev/null || true)" = "$ROOT" ] && pids="$pids $p"
 done
 # tell the user if this cuts off a job
-running="$(curl -sf "http://127.0.0.1:${CLIPMIND_HOST_PORT:-8765}/api/jobs" 2>/dev/null \
+port="${CLIPMIND_HOST_PORT:-$(cat data/.port 2>/dev/null || echo 8765)}"
+running="$(curl -sf "http://127.0.0.1:${port}/api/jobs" 2>/dev/null \
   | grep -o '"status": *"\(running\|queued\)"' | wc -l || true)"
 if [ "${running:-0}" -gt 0 ] && command -v notify-send >/dev/null 2>&1; then
   notify-send -i "$ROOT/src/clipmind/web/icon.png" "clipmind" \
@@ -31,6 +32,14 @@ for p in $pids; do
     kill "$p" 2>/dev/null && stopped=1
   fi
 done
+# wait until it has really exited (and let go of its port), so a start right after this works; force after 10 s
+for _ in $(seq 20); do
+  alive=""
+  for p in $pids; do kill -0 "$p" 2>/dev/null && alive=1; done
+  [ -z "$alive" ] && break
+  sleep 0.5
+done
+for p in $pids; do kill -9 "$p" 2>/dev/null || true; done
 rm -f data/clipmind.pid
 
 # the app window, if it is still open (stop.sh run by hand)

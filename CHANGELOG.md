@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.1
+
+**Fixed**
+- **Another app on clipmind's port.** The launcher used to treat *anything* answering on port 8765 as clipmind, so
+  with another app there it opened that app's page instead. It now checks it is really clipmind, moves to the next
+  free port when another app has 8765 (and remembers it), and tells you. A port you choose yourself
+  (`CLIPMIND_HOST_PORT`) is never swapped: you get a clear message instead. Linux and Mac launcher; the Windows
+  launcher is unchanged in this release.
+- **Stop really stops.** `stop.sh` now waits until clipmind has exited (and freed its port) before returning, so
+  starting it again right away works.
+
 ## 0.3.0
 
 The best ideas from [SheeshifyClipz](https://github.com/SheesshhOfficial/SheeshifyClipz), rebuilt in clipmind, plus
