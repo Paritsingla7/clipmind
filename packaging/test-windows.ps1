@@ -31,5 +31,32 @@ Remove-Item $portFile
 $out = cmd /c "`"$Pkg\start.bat`" < NUL" 2>&1 | Out-String
 Check ($out -match 'clipmind uses port 8766') "start.bat moves to 8766`n$out"
 $other.Stop()
+
+# ---- the updater (launcher\update.ps1), without Docker: swaps the files, keeps data, refuses a damaged download
+$data = Join-Path $Pkg 'data'
+Set-Content -Path (Join-Path $data 'keep.txt') -Value 'my clips'
+$rel = Join-Path $env:RUNNER_TEMP 'release'
+$newDir = Join-Path $rel 'clipmind-9.9.9-windows'
+New-Item -ItemType Directory -Force -Path $newDir | Out-Null
+Get-ChildItem -Path $Pkg -Force | Where-Object Name -ne 'data' | Copy-Item -Destination $newDir -Recurse -Force
+Add-Content -Path (Join-Path $newDir 'start.bat') -Value 'rem new-version-marker'
+$zip = Join-Path $rel 'new.zip'
+Compress-Archive -Path $newDir -DestinationPath $zip -Force
+$sum = (Get-FileHash -Path $zip -Algorithm SHA256).Hash.ToLower()
+$server = Start-Process -FilePath python -ArgumentList '-m', 'http.server', '8790', '--bind', '127.0.0.1' -WorkingDirectory $rel -PassThru -WindowStyle Hidden
+Start-Sleep -Seconds 3
+function Update-Clipmind([string]$hash) {
+    Set-Content -Path (Join-Path $data '.update-to') -Value "9.9.9`nhttp://127.0.0.1:8790/new.zip`n$hash" -Encoding ascii
+    & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Pkg 'launcher\update.ps1') -Root $Pkg -NoDocker -NoStart | Out-Null
+    return (Get-Content -Raw (Join-Path $data '.update\result.json') | ConvertFrom-Json)
+}
+$before = (Get-FileHash (Join-Path $Pkg 'start.bat')).Hash
+$r = Update-Clipmind ('0' * 64)
+Check (-not $r.ok -and $r.detail -match 'damaged' -and (Get-FileHash (Join-Path $Pkg 'start.bat')).Hash -eq $before) 'damaged download: nothing changes'
+$r = Update-Clipmind $sum
+Check ($r.ok -and (Select-String -Path (Join-Path $Pkg 'start.bat') -Pattern 'new-version-marker' -Quiet)) 'update: new files in place'
+Check ((Get-Content (Join-Path $data 'keep.txt')) -eq 'my clips' -and -not (Test-Path (Join-Path $data '.update-to'))) 'update: data kept, request done'
+Check (-not (Select-String -Path (Join-Path $data '.update\previous\start.bat') -Pattern 'new-version-marker' -Quiet)) 'update: old files kept for a rollback'
+Stop-Process -Id $server.Id -Force
 Write-Host 'Windows launcher OK'
 exit 0   # start.bat's own exit code (Docker can't start the Linux image here) is not the test's

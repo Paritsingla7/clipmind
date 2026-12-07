@@ -81,7 +81,7 @@ class Updates:
 
     def latest(self, force: bool = False) -> dict[str, Any] | None:
         """The newest release: {version, page, assets: {name: {url, sha256}}}, cached for a day."""
-        if not (self._settings().check_updates or force):
+        if not self._settings().check_updates:  # off = clipmind never contacts GitHub, not even on request
             return None
         with self._lock:
             if not force and self._latest is not None and time.time() - self._checked < CHECK_EVERY_S:
@@ -130,6 +130,8 @@ class Updates:
         """Start updating to the latest release. Refused while jobs run (they would be cut off)."""
         if busy_jobs:
             raise RuntimeError(f"{busy_jobs} job(s) still running: update when they are done, or stop them first")
+        if not self._settings().check_updates:
+            raise RuntimeError("update checks are off (Settings > App)")
         lt = self.latest(force=True)
         if not lt or not newer(lt.get("version", ""), self.current):
             raise RuntimeError("this is already the latest version")
