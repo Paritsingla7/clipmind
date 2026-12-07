@@ -1,3 +1,5 @@
+What's new: see [CHANGELOG.md](https://github.com/Paritsingla7/clipmind/blob/v{{VERSION}}/CHANGELOG.md).
+
 ## Download
 
 | Your computer | Download | Then |
@@ -7,7 +9,7 @@
 
 clipmind opens in its own window and adds a **clipmind icon** (Windows: Desktop and Start menu; Linux: app launcher). Closing the window stops it.
 
-First time: **Settings → Speech & AI**, then paste your two free API keys: [Mistral](https://console.mistral.ai/api-keys) and [AssemblyAI](https://www.assemblyai.com/dashboard/api-keys).
+First time: **Settings → Speech & AI**, then paste your two free API keys: [Mistral](https://console.mistral.ai/api-keys) and [AssemblyAI](https://www.assemblyai.com/dashboard/api-keys). Another AI provider works too (OpenAI, Anthropic, Gemini, Groq, OpenRouter, DeepSeek, xAI, or Ollama with no key).
 
 **Updating:**
 - **Linux:** run `./install.sh` from the new download. Your clips, settings and keys are kept.

@@ -247,12 +247,11 @@ def test_judge_prompt_with_and_without_examples(tmp_path, monkeypatch):
     judge = MistralJudge(s)
     sent = []
 
-    def fake_post(payload):
-        sent.append(payload["messages"][1]["content"])
-        return {"choices": [{"message": {"content": json.dumps(
-            {"clips": [{"id": 0, "score": 8, "title": "t", "reason": "r", "tags": []}]})}}]}
+    def fake(system, user, max_tokens, temperature):
+        sent.append(user)
+        return json.dumps({"clips": [{"id": 0, "score": 8, "title": "t", "reason": "r", "tags": []}]})
 
-    monkeypatch.setattr(judge, "_post", fake_post)
+    monkeypatch.setattr(judge, "_complete", fake)
     a, b = cand(6, None), cand(6, None)
     judge.score_batch([a], "Ch", "Title")
     judge.score_batch([b], "Ch", "Title", [{"verdict": "approved", "why": "", "title": "x", "transcript": "y"}])
@@ -283,7 +282,7 @@ def test_api_end_to_end(tmp_path, monkeypatch):
     monkeypatch.setenv("CLIPMIND_FEEDBACK__RETRAIN_DEBOUNCE_S", "3600")
     sys.modules.pop("clipmind.app", None)
     app_mod = importlib.import_module("clipmind.app")
-    client = TestClient(app_mod.app)
+    client = TestClient(app_mod.app, base_url="http://127.0.0.1:8765")  # as the browser opens it
     store = app_mod.store
     job = store.create_job("https://youtu.be/x", "vod")
     store.update_job(job, channel="CarryisLive", status="done")
@@ -319,15 +318,15 @@ def test_judge_splits_a_failing_batch(tmp_path, monkeypatch):
     judge = MistralJudge(s)
     sizes = []
 
-    def flaky(payload):
-        items = json.loads(payload["messages"][1]["content"].split("Clips:\n", 1)[1])
+    def flaky(system, user, max_tokens, temperature):
+        items = json.loads(user.split("Clips:\n", 1)[1])
         sizes.append(len(items))
         if len(items) > 2:
-            return {"choices": [{"message": {"content": '{"clips": [{"id": 0, "score": 8,'}}]}  # truncated
-        return {"choices": [{"message": {"content": json.dumps(
-            {"clips": [{"id": i, "score": 7, "title": "t", "reason": "r", "tags": []} for i in range(len(items))]})}}]}
+            return '{"clips": [{"id": 0, "score": 8,'  # truncated
+        return json.dumps({"clips": [{"id": i, "score": 7, "title": "t", "reason": "r", "tags": []}
+                                     for i in range(len(items))]})
 
-    monkeypatch.setattr(judge, "_post", flaky)
+    monkeypatch.setattr(judge, "_complete", flaky)
     cs = [cand(6, None) for _ in range(8)]
     judge.score_batch(cs, "Ch", "Title")
     assert all(c.llm_score == 7 for c in cs)
@@ -339,11 +338,11 @@ def test_judge_gives_up_cleanly(tmp_path, monkeypatch):
     judge = MistralJudge(s)
     calls = []
 
-    def dead(payload):
+    def dead(system, user, max_tokens, temperature):
         calls.append(1)
         raise TimeoutError("read timed out")
 
-    monkeypatch.setattr(judge, "_post", dead)
+    monkeypatch.setattr(judge, "_complete", dead)
     cs = [cand(6, None) for _ in range(3)]
     judge.score_batch(cs, "Ch", "Title")
     assert all(c.llm_score is None for c in cs) and len(calls) <= 12

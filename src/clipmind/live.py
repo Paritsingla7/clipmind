@@ -13,12 +13,12 @@ from pathlib import Path
 
 import numpy as np
 
-from . import detect, feedback, sources, titles
+from . import detect, feedback, scenes, sources, titles
 from .audio_store import SR, RawPcm, WavPcm
 from .config import Settings
 from .dvr import LiveDvr
 from .livechat import LiveChatReader
-from .llm import MistralJudge
+from .llm import LLMJudge
 from .models import Candidate, SourceInfo
 from .pipeline import render_one, safe_facecam, understand
 from .signals import audio as sig_audio
@@ -127,7 +127,7 @@ def _shift(c: Candidate, off: float) -> dict:
 
 
 def _catch_up(job_id: str, info: SourceInfo, s: Settings, store: Store, stop: threading.Event,
-              judge: MistralJudge, learner: feedback.Learner, job_dir: Path, clips_dir: Path,
+              judge: LLMJudge, learner: feedback.Learner, job_dir: Path, clips_dir: Path,
               state: dict, used_titles: list[str]) -> None:
     """Clip the part of the stream that aired before this job started, from YouTube's DVR.
 
@@ -176,10 +176,11 @@ def _catch_up(job_id: str, info: SourceInfo, s: Settings, store: Store, stop: th
                 if cam is None or (cam[0] is None and cam_tries < s.facecam.tries):
                     cam_tries += 1
                     cam = safe_facecam(src, s)
-                render_one(c, src, src_off, cam[0], cam[1], clips_dir, s)
+                if scenes.keep(c, src, src_off, cam[0], cam[1], s):
+                    render_one(c, src, src_off, cam[0], cam[1], clips_dir, s)
+                    done += 1
                 src.unlink(missing_ok=True)
                 store.save_clip(job_id, {**c.to_dict(), "id": ids[id(c)]})
-                done += 1
             except Exception as e:  # one bad clip must not end the catch-up
                 log.warning("catch-up render failed at %ss: %s", int(c.peak_s), e)
         kept = sum(c.decision == "keep" for c in cands)
@@ -221,7 +222,7 @@ def run_live_job(job_id: str, url: str, s: Settings, store: Store, stop: threadi
         decoded: set[str] = set()
         db = np.zeros(0)
         processed: list[float] = []
-        judge = MistralJudge(s)
+        judge = LLMJudge(s)
         learner = feedback.get_learner(store, s)
         rng = random.Random()
         cam_info: tuple | None = None
@@ -302,7 +303,8 @@ def run_live_job(job_id: str, url: str, s: Settings, store: Store, stop: threadi
                             src = _concat(need, job_dir / f"src_{int(c.peak_s)}.ts")
                             if cam_info is None or cam_info[0] is None:
                                 cam_info = safe_facecam(src, s)
-                            render_one(c, src, need[0][1], cam_info[0], cam_info[1], clips_dir, s)
+                            if scenes.keep(c, src, need[0][1], cam_info[0], cam_info[1], s):
+                                render_one(c, src, need[0][1], cam_info[0], cam_info[1], clips_dir, s)
                             src.unlink(missing_ok=True)
                             kept += c.decision == "keep"
                             store.save_clip(job_id, {**_shift(c, rec_off), "id": cid})

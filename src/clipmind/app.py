@@ -7,14 +7,15 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import feedback, llm, sources
-from .config import REASONS, Settings
+from . import feedback, guard, llm, publish, sources, watch
+from .config import IN_DOCKER, REASONS, Settings
 from .jobs import JobManager
+from .providers import resolve
 from .settings_store import SettingsStore
 from .store import Store
 
@@ -44,7 +45,21 @@ config.subscribe(_apply)
 for _j in store.list_jobs():  # threads do not survive a restart
     if _j["status"] in ("queued", "running"):
         store.update_job(_j["id"], status="interrupted", message="server restarted while this was running")
-app = FastAPI(title="clipmind")
+watcher = watch.Watcher(cfg, store, manager.start)
+app = FastAPI(title="clipmind", on_startup=[watcher.run], on_shutdown=[watcher.stop])
+
+
+@app.middleware("http")
+async def _guard(request: Request, call_next) -> Response:
+    """Refuse requests another website makes through the user's browser (see guard.py)."""
+    s = cfg()
+    why = guard.refusal(request.method, request.headers.get("host", ""), request.headers.get("origin"),
+                        request.headers.get("sec-fetch-site"), s.host, s.allowed_hosts, IN_DOCKER)
+    if why:
+        log.warning("refused %s %s: %s", request.method, request.url.path, why)
+        return JSONResponse({"detail": why}, status_code=403)
+    return await call_next(request)
+
 WEB = Path(__file__).parent / "web"
 app.mount("/static", StaticFiles(directory=WEB), name="static")
 
@@ -82,10 +97,21 @@ def settings_page() -> str:
 def get_cfg() -> dict:
     """Short summary for the review page header."""
     s = cfg()
+    ai = resolve(s)
     return {"threshold": s.score.threshold, "transcriber": s.transcriber,
-            "llm_model": s.score.llm_model, "mistral": bool(s.mistral_api_key),
+            "llm_model": ai.model, "llm_provider": ai.provider.label, "llm_key_url": ai.provider.key_url,
+            "llm": ai.ready, "llm_key_field": "Mistral API key" if ai.name == "mistral" else "AI API key",
             "assemblyai": bool(s.assemblyai_api_key), "reasons": REASONS[1:],
-            "learn_reasons": s.feedback.learn_reasons, "settings_problem": config.problem}
+            "learn_reasons": s.feedback.learn_reasons, "settings_problem": config.problem,
+            "watching": len(watch.channels(s.live.watch_channels))}
+
+
+@app.get("/api/watch")
+def watch_status() -> dict:
+    """What the channel watcher saw last time, per channel."""
+    return {"channels": [{"url": u, "status": watcher.status.get(u, "not checked yet")}
+                         for u in watch.channels(cfg().live.watch_channels)],
+            "every_min": cfg().live.watch_every_min}
 
 
 # ---------------------------------------------------------------- the Settings page
@@ -212,27 +238,15 @@ def review(cid: str, body: Review) -> dict:
 
 
 def _export(cid: str) -> None:
-    """Approved clips are copied (with their metadata) to one folder: the hand-off to the upload side."""
+    """Approved clips go to one folder with their metadata, description, subtitles and thumbnail: the hand-off to
+    the upload side (publish.py). Anything else is removed from it."""
     c = store.get_clip(cid)
     if not c:
         return
-    out = cfg().data_dir / "approved"
-    out.mkdir(exist_ok=True)
-    stem = f"{c['job_id']}_{cid}"
-    if c["review"] == "approved" and c["clip_path"] and Path(c["clip_path"]).exists():
-        if not (out / f"{stem}.mp4").exists():
-            shutil.copy2(c["clip_path"], out / f"{stem}.mp4")
-        job = store.get_job(c["job_id"]) or {}
-        data = json.loads(c["data"] or "{}")
-        meta = {"title": c["title"], "hook": data.get("hook"), "title_options": data.get("title_options") or [],
-                "tags": json.loads(c["tags"] or "[]"), "score": c["final_score"],
-                "reason": c["reason"], "language": c["language"], "source_url": job.get("url"),
-                "source_title": job.get("title"), "channel": job.get("channel"),
-                "source_start_s": c["start_s"], "source_end_s": c["end_s"], "transcript": c["transcript"]}
-        (out / f"{stem}.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2))
-    else:
-        (out / f"{stem}.mp4").unlink(missing_ok=True)
-        (out / f"{stem}.json").unlink(missing_ok=True)
+    try:
+        publish.export(c, store.get_job(c["job_id"]) or {}, cfg().data_dir / "approved", cfg().publish)
+    except Exception as e:  # the review itself is saved either way
+        log.warning("hand-off export failed for %s: %s", cid, e)
 
 
 class Title(BaseModel):

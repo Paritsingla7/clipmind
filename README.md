@@ -13,7 +13,7 @@
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-blue"></a>
 </p>
 
-<p align="center"><img src="docs/images/shorts.jpg" width="720" alt="Three Shorts made by clipmind: gameplay on top, the streamer's facecam below, captions word by word"></p>
+<p align="center"><img src="docs/images/shorts.jpg" width="720" alt="Three Shorts made by clipmind from a CarryMinati stream: gameplay on top, the facecam below, Hinglish captions word by word"></p>
 
 clipmind watches a stream for you:
 1. It finds the moments worth clipping: shouts, chat spikes and the parts viewers replayed most.
@@ -30,6 +30,8 @@ It runs on your own computer. All you need are two free API keys.
 
 **1. Get two free API keys:**
 - **Mistral** judges clips and writes titles: [console.mistral.ai/api-keys](https://console.mistral.ai/api-keys).
+  Already have another AI key? OpenAI, Anthropic, Gemini, Groq, OpenRouter, DeepSeek and xAI work too, and
+  [Ollama](https://ollama.com) runs on your own computer with no key (Settings → Speech & AI → *AI provider*).
 - **AssemblyAI** turns speech into text: [assemblyai.com/dashboard/api-keys](https://www.assemblyai.com/dashboard/api-keys).
 
 **2. Install and open clipmind.** Pick one:
@@ -49,10 +51,15 @@ clipmind opens in its own window and adds a **clipmind icon**: on Windows, to th
 ## Features
 
 - **Live and finished streams.** A live job also clips the part that aired before you started it, up to 6 hours back.
+- **Watch channels.** List your favourite streamers; when one goes live, clipping starts by itself.
+- **Whole sentences.** Each clip starts at its setup and ends right after the payoff, never mid-sentence.
+- **Gameplay only.** Moments on a menu, map, "starting soon" or BRB screen are skipped before rendering.
 - **Cheap first, AI second.** It scans audio loudness, chat speed and the *most replayed* graph for free. Only the shortlisted moments go to the AI.
 - **Facecam layout.** It finds the webcam overlay by itself and puts it under the gameplay. Without a webcam it uses a blurred background instead.
-- **Captions word by word**, in English or Hinglish written in Roman script (`kya baat hai`).
+- **Captions word by word**, in English or Hinglish written in Roman script (`kya baat hai`), in ready-made styles (bold pop, headline, clean, boxed, neon, minimal) with their fonts included, or your own font and colours.
 - **YouTube titles:** the streamer's searchable name first, then the game and what happens, with 2 alternatives you can switch to with one click.
+- **Ready to post.** Every approved clip comes with a description that credits the streamer, hashtags, subtitles and a thumbnail.
+- **Any AI.** Mistral by default; OpenAI, Anthropic, Gemini, Groq, OpenRouter, DeepSeek, xAI, or Ollama on your own computer with no key.
 - **Learns from you.** Approve and reject verdicts train a personal scorer. It switches on only once it beats the default rule.
 - **Everything adjustable** on a Settings page: threshold, clip length, caption style, layout, title rules, detection and the AI's guidelines.
 - **Free-tier friendly**: requests are batched and rate-limited, and nothing uses a YouTube API quota.
@@ -104,9 +111,11 @@ python3 -m venv .venv
 3. **Understanding** (candidates only, never the whole stream):
    - **AssemblyAI** transcribes every candidate in **one** upload. Local faster-whisper is the fallback.
    - Hindi is romanized to Hinglish (`क्या बात है` → `kya baat hai`).
-   - **Mistral** (`ministral-14b`) scores each clip 0–10, writes a title in the streamer's language and gives a one-line reason.
+   - **The AI judge** (Mistral `ministral-14b` by default, or any provider you choose) scores each clip 0–10, writes a title in the streamer's language and gives a one-line reason.
+   - **Sentence-exact edges:** in the same request, the AI picks the clip's first and last sentence, so it starts at the setup and ends right after the payoff. The pick is used only if it still holds the peak and lasts 12–60 s; otherwise the clip keeps its window. No extra AI requests.
 4. **Final score** = 0.4 × signal strength + 0.6 × AI score. A score of **6.0 or more** means the clip is kept and rendered. Everything else is listed under "All candidates" without being rendered.
-5. **Render:** 1080×1920.
+5. **Non-gameplay check:** before a kept moment is rendered, a few small frames of it are checked. Moments on a menu, map or waiting screen (starting soon, BRB; even animated ones) are skipped: less than a fifth of the picture ever changes, while gameplay changes nearly all of it. A low-motion scene with the streamer's face (just chatting) is kept. For gaming channels, *Skip non-gameplay screens → gameplay* also skips camera-only shots.
+6. **Render:** 1080×1920.
    - If a facecam is found, gameplay goes on top and the facecam is enlarged below it. The webcam is found by locating a face that stays in the same corner across 12 sampled frames. Its exact rectangle comes from the overlay's borders, which stay sharp over time while the gameplay moves.
    - If there's no facecam, the gameplay is centred over a blurred copy of itself.
    - Captions are burned in word by word.
@@ -145,7 +154,17 @@ Details: `docs/feedback-loop.md`.
 
 ## Review → hand-off
 
-Clicking **Approve** copies the clip and a JSON file into `data/approved/`. The JSON holds the title, the hook, the alternative titles, the tags, score, transcript and source link. If you later switch the title, the JSON is updated too. Uploading is out of scope here: that folder is the hand-off to the upload side.
+Clicking **Approve** puts everything an upload needs into `data/approved/`:
+
+| File | What it is |
+|---|---|
+| `.mp4` | the clip |
+| `.txt` | a ready-to-paste description: the title, a link to the moment in the original stream (credit to the streamer), and hashtags |
+| `.srt` | subtitles, for platforms that take a caption file |
+| `.jpg` | a thumbnail from the peak of the clip |
+| `.json` | everything else: hook, alternative titles, tags, score, transcript, source |
+
+If you later switch the title, the files are updated too; un-approving removes them. Each extra file can be turned off under **Settings → Publishing**. Uploading is out of scope here: that folder is the hand-off to the upload side.
 
 ## Settings
 
@@ -174,7 +193,7 @@ Many clip downloads in a row can trigger YouTube's bot check. The app pauses bet
 
 ## Free-tier limits this is built around
 
-- **Mistral:** free keys allow about 2 requests a minute on the small `ministral-*` models. Candidates are batched 8 per request, and one rate limiter is shared by all jobs.
+- **Mistral:** free keys allow about 2 requests a minute on the small `ministral-*` models. Candidates are batched 8 per request, and one rate limiter is shared by all jobs. Other providers start at their usual free-tier rate (*AI requests per minute* = 0); set your plan's real limit to go faster.
 - **AssemblyAI:** new accounts get free credit. A typical stream sends about 30 minutes of candidate audio, which costs a few cents.
 - **YouTube:** live chat and downloads go through yt-dlp and the web chat endpoint, so no API quota is used.
 
@@ -184,7 +203,9 @@ Many clip downloads in a row can trigger YouTube's bot check. The app pauses bet
 
 **Whose streams can I clip?** Any public YouTube stream, live or finished. You're responsible for having the right to post what you clip. Many streamers welcome clippers, but check their rules.
 
-**Does it upload to YouTube?** No. Approved clips and their titles land in `data/approved/`, ready for you or any upload tool.
+**Does it upload to YouTube?** No. Approved clips land in `data/approved/` with a description, hashtags, subtitles and a thumbnail, ready for you or any upload tool.
+
+**Can other websites reach it?** No. clipmind has no login, so it refuses any request another website tries to make through your browser, and only answers at this computer's own address. To open it from your phone on the same network, set *Listen address* to `0.0.0.0` (Settings → App), or add the address under *Other addresses*.
 
 **It says "confirm you're not a bot".** See [the section above](#if-youtube-says-confirm-youre-not-a-bot).
 

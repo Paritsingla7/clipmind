@@ -1,0 +1,28 @@
+# Changelog
+
+## 0.3.0
+
+The best ideas from [SheeshifyClipz](https://github.com/SheesshhOfficial/SheeshifyClipz), rebuilt in clipmind, plus
+watching channels. See [docs/roadmap.md](docs/roadmap.md) for the plan behind it.
+
+**New**
+- **Whole sentences.** The AI judge picks each clip's first and last sentence, in the request it already makes (no
+  extra AI cost). The pick is used only if it still holds the peak and lasts 12-60 s. *Settings → Clips & scoring.*
+- **Gameplay only.** Moments on a menu, map, "starting soon" or BRB screen (even animated) are skipped before
+  rendering. Just-chatting scenes are kept unless you choose the strict mode. *Settings → Clips & scoring.*
+- **Any AI provider.** Mistral stays the default; OpenAI, Anthropic, Gemini, Groq, OpenRouter, DeepSeek, xAI, or
+  Ollama on your own computer with no key. *Settings → Speech & AI.*
+- **Caption styles.** bold-pop, headline, clean, boxed, neon and minimal, with their fonts included (open licence),
+  so clips look the same on every computer. *Settings → Captions.*
+- **Ready to post.** Every approved clip comes with a description that credits the streamer and links the moment
+  in the original stream, hashtags, an `.srt` and a thumbnail. *Settings → Publishing.*
+- **Watch channels.** List channels; when one goes live, a live job starts by itself. *Settings → Live streams.*
+
+**Safer**
+- Requests another website makes through your browser are refused, and the app answers only at this computer's
+  address unless you open it to your network. *Settings → App → Other addresses.*
+
+**Fixed**
+- Captions no longer show punctuation stuck to the front of a word (".wrench").
+
+**Upgrading:** nothing to do. Existing settings, keys and clips keep working; Mistral users see no change.

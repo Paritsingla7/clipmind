@@ -50,6 +50,7 @@ class Candidate:
     fewshot: bool = False           # the AI judge saw the reviewer's past verdicts
     yt_title: str | None = None     # YouTube title (titles.py); llm_title stays as the short on-screen hook
     title_options: list[str] = field(default_factory=list)
+    edges: str = "window"           # window = the detector's fixed window; sentences = edges.py moved it
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

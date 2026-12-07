@@ -12,6 +12,8 @@ Clip, score and shortlist moments from YouTube streams.
 3. In clipmind: Settings > Speech & AI. Paste your two free API keys:
    Mistral     https://console.mistral.ai/api-keys
    AssemblyAI  https://www.assemblyai.com/dashboard/api-keys
+   (Instead of Mistral you can pick another AI provider under AI provider
+   and paste its key as AI API key.)
 
 Closing the clipmind window stops clipmind. stop.bat also stops it.
 Your clips, settings and keys are in the data folder next to this file.

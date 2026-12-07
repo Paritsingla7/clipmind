@@ -29,7 +29,8 @@ from .config import ENV_FILES, GROUP_HELP, GROUPS, IN_DOCKER, KEYS_FILE, Setting
 
 log = logging.getLogger(__name__)
 
-SECRETS = {"mistral_api_key": "MISTRAL_API_KEY", "assemblyai_api_key": "ASSEMBLYAI_API_KEY"}
+SECRETS = {"mistral_api_key": "MISTRAL_API_KEY", "llm_api_key": "LLM_API_KEY",
+           "assemblyai_api_key": "ASSEMBLYAI_API_KEY"}
 FILE_VERSION = 1
 
 
@@ -159,11 +160,18 @@ def write_env_var(path: Path, var: str, value: str) -> None:
 
 def test_key(field: str, key: str, s: Settings) -> dict[str, Any]:
     """One cheap authenticated request. The key itself is never logged or returned."""
-    if not key:
+    if not key and not (field == "llm_api_key" and s.llm_provider == "ollama"):
         return {"ok": False, "message": "no key set"}
     try:
-        if field == "mistral_api_key":
-            r = httpx.get(f"{s.mistral_base_url}/models", headers={"Authorization": f"Bearer {key}"}, timeout=15)
+        if field in ("mistral_api_key", "llm_api_key"):
+            from .providers import PROVIDERS, resolve
+            # the Mistral key is tested against Mistral even while another provider is chosen
+            p = resolve(s.model_copy(update={"llm_provider": "mistral", "llm_base_url": ""})) if field == "mistral_api_key" else resolve(s)
+            if p.name == "ollama" and field == "llm_api_key":
+                return {"ok": True, "message": "Ollama needs no key"}
+            h = ({"x-api-key": key, "anthropic-version": "2023-06-01"} if PROVIDERS[p.name].style == "anthropic"
+                 else {"Authorization": f"Bearer {key}"})
+            r = httpx.get(f"{p.base_url}/models", headers=h, timeout=15)
         else:
             r = httpx.get("https://api.assemblyai.com/v2/transcript", params={"limit": 1},
                           headers={"authorization": key}, timeout=15)

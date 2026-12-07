@@ -9,11 +9,11 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from . import captions, detect, feedback, render, romanize, score, sources, titles, transcribe
+from . import captions, detect, feedback, render, romanize, scenes, score, sources, titles, transcribe
 from .audio_store import WavPcm
 from .config import Settings
 from .facecam import Box, detect_facecam
-from .llm import MistralJudge
+from .llm import LLMJudge
 from .models import Candidate, SourceInfo
 from .store import Store
 
@@ -26,7 +26,7 @@ class Cancelled(Exception):
 
 
 # ---------------------------------------------------------------- shared stages
-def understand(cands: list[Candidate], pcm, info: SourceInfo, s: Settings, judge: MistralJudge,
+def understand(cands: list[Candidate], pcm, info: SourceInfo, s: Settings, judge: LLMJudge,
                progress: Progress | None = None, learner: feedback.Learner | None = None) -> None:
     """Transcribe -> romanize Hindi -> LLM judge -> final score & keep/drop, in place.
 
@@ -120,7 +120,7 @@ def run_vod_job(job_id: str, url: str, s: Settings, store: Store, stop: threadin
         signals = [n for n, ok in (("audio", True), ("chat", bool(chat)), ("most-replayed", bool(info.heatmap))) if ok]
         progress(0.35, f"{len(cands)} candidate moments from {', '.join(signals)}; transcribing")
 
-        judge = MistralJudge(s)
+        judge = LLMJudge(s)
         learner = feedback.get_learner(store, s)
         understand(cands, pcm, info, s, judge, progress, learner)
         explore = learner.pick_exploration(cands)
@@ -149,13 +149,15 @@ def run_vod_job(job_id: str, url: str, s: Settings, store: Store, stop: threadin
                     cam_info = safe_facecam(raw, s)
                     store.update_job(job_id, meta={**json.loads((store.get_job(job_id) or {}).get("meta") or "{}"),
                                                    "facecam": cam_info[0].__dict__ if cam_info[0] else None})
-                render_one(c, raw, a, cam_info[0], cam_info[1], clips_dir, s)
+                if scenes.keep(c, raw, a, cam_info[0], cam_info[1], s):
+                    render_one(c, raw, a, cam_info[0], cam_info[1], clips_dir, s)
                 raw.unlink(missing_ok=True)
                 store.save_clip(job_id, {**c.to_dict(), "id": c.__dict__["_id"]})
             except Cancelled:
                 raise
             except Exception as e:  # one bad clip must not sink the job
                 log.warning("render failed for clip at %ss: %s", int(c.peak_s), e)
+        skipped = sum(any(r.endswith("not gameplay") for r in c.reasons) for c in keep)
         shutil.rmtree(job_dir / "raw", ignore_errors=True)
         shutil.rmtree(clips_dir / ".work", ignore_errors=True)
         (job_dir / "result.json").write_text(json.dumps([c.to_dict() for c in cands], ensure_ascii=False))
@@ -164,7 +166,8 @@ def run_vod_job(job_id: str, url: str, s: Settings, store: Store, stop: threadin
         store.update_job(job_id, status="done", progress=1.0,
                          message=f"{len(keep) - len(explore)} clips scored ≥ {s.score.threshold} out of "
                                  f"{len(cands)} candidates" + (f", plus {len(explore)} borderline to learn from"
-                                                               if explore else ""))
+                                                               if explore else "")
+                                 + (f"; {skipped} skipped as non-gameplay screens" if skipped else ""))
     except Cancelled:
         store.update_job(job_id, status="stopped", message="stopped by user")
     except Exception as e:
@@ -266,7 +269,7 @@ def run_retitle_job(job_id: str, s: Settings, store: Store, stop: threading.Even
                          message=f"writing YouTube titles for {len(cands)} clips")
         if stop.is_set():
             raise Cancelled()
-        n = titles.refine_titles(cands, info, MistralJudge(s), s)
+        n = titles.refine_titles(cands, info, LLMJudge(s), s)
         for r, c in zip(rows, cands):
             if c.yt_title:
                 store.set_clip_title(r["id"], c.yt_title, c.title_options, hook=c.llm_title)

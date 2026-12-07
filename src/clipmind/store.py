@@ -101,7 +101,8 @@ class Store:
              c.get("clip_path"), json.dumps({"reasons": c.get("reasons"), "components": c.get("components"),
                         "words": c.get("words") or [], "explore": bool(c.get("explore")),
                         "scorer_version": int(c.get("scorer_version") or 0), "fewshot": bool(c.get("fewshot")),
-                        "hook": c.get("llm_title"), "title_options": c.get("title_options") or []},
+                        "hook": c.get("llm_title"), "title_options": c.get("title_options") or [],
+                        "edges": c.get("edges") or "window"},
                        ensure_ascii=False)))
         return cid
 

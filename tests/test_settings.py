@@ -197,7 +197,7 @@ def test_api_save_and_errors(tmp_path, monkeypatch):
     monkeypatch.setenv("CLIPMIND_DATA_DIR", str(tmp_path))
     sys.modules.pop("clipmind.app", None)
     app_mod = importlib.import_module("clipmind.app")
-    client = TestClient(app_mod.app)
+    client = TestClient(app_mod.app, base_url="http://127.0.0.1:8765")  # as the browser opens it
     assert client.get("/settings").status_code == 200 and client.get("/static/app.css").status_code == 200
     assert client.get("/favicon.ico").headers["content-type"] == "image/png"          # app icon (window, taskbar)
     assert 'href="/static/icon.svg"' in client.get("/").text and client.get("/static/icon.svg").status_code == 200

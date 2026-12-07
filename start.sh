@@ -141,7 +141,7 @@ fi
 install_shortcut
 echo "clipmind is running at $URL ($MODE)"
 # first run without keys: point the way (the page shows key status as "mistral":true/false)
-if curl -sf "$URL/api/settings" | grep -q '"mistral":false\|"assemblyai":false'; then
-  say "Add your API keys: Settings -> Speech & AI (free Mistral and AssemblyAI keys)."
+if curl -sf "$URL/api/settings" | grep -q '"llm":false\|"assemblyai":false'; then
+  say "Add your API keys: Settings -> Speech & AI (free Mistral, or another AI provider, and AssemblyAI keys)."
 fi
 open_window

@@ -14,7 +14,7 @@ import unicodedata
 from dataclasses import dataclass, field
 
 from .config import Settings, TitleSettings, fill
-from .llm import MistralJudge
+from .llm import LLMJudge
 from .models import Candidate, SourceInfo
 
 log = logging.getLogger(__name__)
@@ -159,7 +159,7 @@ def rank(options: list[str], ctx: Context, cfg: TitleSettings) -> list[tuple[str
     return sorted(out, key=lambda r: -r[1])
 
 
-def refine_titles(cands: list[Candidate], info: SourceInfo, judge: MistralJudge | None, s: Settings,
+def refine_titles(cands: list[Candidate], info: SourceInfo, judge: LLMJudge | None, s: Settings,
                   taken: list[str] | None = None) -> int:
     """Give each candidate a YouTube title (+ alternatives). Returns how many got one. Never raises."""
     try:
@@ -169,7 +169,7 @@ def refine_titles(cands: list[Candidate], info: SourceInfo, judge: MistralJudge 
         return sum(1 for c in cands if c.yt_title)
 
 
-def _refine(cands: list[Candidate], info: SourceInfo, judge: MistralJudge | None, s: Settings,
+def _refine(cands: list[Candidate], info: SourceInfo, judge: LLMJudge | None, s: Settings,
             taken: list[str] | None) -> int:
     cfg = s.titles
     if not cfg.enabled or not cands or judge is None or not judge.enabled:

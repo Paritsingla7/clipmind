@@ -158,10 +158,10 @@ function alertless(e) { $('#learn').insertAdjacentHTML('beforeend', `<div class=
 
 (async () => {
   cfg = await api('/api/settings');
-  $('#cfg').textContent = `threshold ${cfg.threshold}/10 · speech: ${cfg.transcriber}${cfg.assemblyai ? '' : ' (no key)'} · judge: ${cfg.llm_model}${cfg.mistral ? '' : ' (no key)'}`;
+  $('#cfg').textContent = `threshold ${cfg.threshold}/10 · speech: ${cfg.transcriber}${cfg.assemblyai ? '' : ' (no key)'} · judge: ${cfg.llm_provider} ${cfg.llm_model}${cfg.llm ? '' : ' (no key)'}${cfg.watching ? ` · watching ${cfg.watching} channel${cfg.watching > 1 ? 's' : ''}` : ''}`;
   const keys = '<a href="/settings#g-ai">Add it in Settings</a>';
   const warn = [cfg.settings_problem && `${esc(cfg.settings_problem)} <a href="/settings">Open Settings</a>`,
-                !cfg.mistral && `No Mistral API key: clips get no AI score or titles. Free key: <a href="https://console.mistral.ai/api-keys" target="_blank" rel="noopener">console.mistral.ai</a>. ${keys}`,
+                !cfg.llm && `No ${esc(cfg.llm_provider)} key (${esc(cfg.llm_key_field)}): clips get no AI score or titles. Get one: <a href="${esc(cfg.llm_key_url)}" target="_blank" rel="noopener">${esc(new URL(cfg.llm_key_url).host)}</a>. ${keys}`,
                 !cfg.assemblyai && cfg.transcriber === 'assemblyai' && `No AssemblyAI key: speech-to-text falls back to local Whisper (slower). Free key: <a href="https://www.assemblyai.com/dashboard/api-keys" target="_blank" rel="noopener">assemblyai.com</a>. ${keys}`].filter(Boolean);
   $('#notice').innerHTML = warn.map(w => `<div class="notice">${w}</div>`).join('');
   refresh(); learning(); setInterval(refresh, 4000); setInterval(learning, 15000);
