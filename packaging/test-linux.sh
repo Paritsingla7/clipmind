@@ -19,11 +19,15 @@ curl -sf "$URL/settings" > /dev/null
 if curl -sf "$URL/" > /dev/null; then echo "still running after stop.sh"; exit 1; fi
 
 # another app on clipmind's usual port: it moves to a free port, remembers it, and stop.sh finds it
+# (the clipmind stopped above may still be letting go of its port: give it time first)
+taken() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
+for _ in $(seq 20); do taken 8765 || break; sleep 0.5; done   # still taken after 10 s: another app has it
 DUMMY=""
-if ! (exec 3<>/dev/tcp/127.0.0.1/8765) 2>/dev/null; then
+if ! taken 8765; then
   python3 -m http.server 8765 --bind 127.0.0.1 >/dev/null 2>&1 & DUMMY=$!
-  sleep 1
+  for _ in $(seq 20); do taken 8765 && break; sleep 0.5; done
 fi
+taken 8765
 ( unset CLIPMIND_HOST_PORT; "$CLIPMIND_HOME/start.sh" )
 P="$(cat "$CLIPMIND_HOME/data/.port")"
 test "$P" != 8765
