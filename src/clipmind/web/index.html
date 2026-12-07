@@ -102,7 +102,7 @@ async function loadClips() {
   const list = all.filter(c => filt === 'all' ? true : filt === 'approved' ? c.review === 'approved'
                               : (c.decision === 'keep' || c.data.explore));
   $('#sum').textContent = `threshold ${cfg.threshold} · showing ${list.length} of ${all.length}`;
-  const sig = JSON.stringify(list.map(c => [c.id, c.review, c.review_reason, c.has_video, c.final_score, c.title]));
+  const sig = JSON.stringify(list.map(c => [c.id, c.review, c.review_reason, c.has_video, c.final_score, c.title, c.posts]));
   if (sig === lastSig) return; lastSig = sig;
   $('#grid').innerHTML = list.map(card).join('') || `<div class="empty">Nothing here yet.</div>`;
 }
@@ -131,7 +131,37 @@ function card(c) {
       </div>
       ${c.review === 'rejected' ? `<div class="reasons" title="why? render problems do not teach the scorer">${(cfg.reasons || []).map(r =>
         `<button class="${c.review_reason === r ? 'on' : ''}" onclick="rev('${c.id}','rejected','${c.review_reason === r ? '' : r}')">${r.replace('_', ' ')}</button>`).join('')}</div>` : ''}
+      ${c.review === 'approved' && c.has_video ? posts(c) : ''}
     </div></div>`;
+}
+// where an approved clip was posted, and how it is doing
+const NUM = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : String(n);
+function posts(c) {
+  const out = (c.posts || []).map(p => {
+    const name = (cfg.platforms[p.platform] || {}).label || p.platform;
+    if (p.status === 'posted') {
+      const s = p.stats || {};
+      return `<div class="post ok">${esc(name)}: <a href="${esc(p.url)}" target="_blank" rel="noopener">posted</a>
+        ${s.missing ? ' · <span class="err">no longer public</span>' : s.views != null ? ` · ${NUM(s.views)} views · ${NUM(s.likes || 0)} likes · ${NUM(s.comments || 0)} comments` : ' · stats come in a few hours'}</div>`;
+    }
+    if (p.status === 'queued') return `<div class="post">${esc(name)}: in the queue${p.error ? ` <span class="err">(${esc(p.error)})</span>` : ''}
+      <button onclick="postAct(${p.id},'cancel')">Cancel</button></div>`;
+    if (p.status === 'posting') return `<div class="post">${esc(name)}: uploading…</div>`;
+    return `<div class="post"><span class="err">${esc(name)}: ${esc(p.error || 'failed')}</span> <button onclick="postAct(${p.id},'retry')">Try again</button></div>`;
+  });
+  for (const [k, pl] of Object.entries(cfg.platforms || {}))
+    if (pl.ready && !(c.posts || []).some(p => p.platform === k))
+      out.push(`<div class="post"><button onclick="postClip('${c.id}','${k}')">Post to ${esc(pl.label)}</button></div>`);
+  return out.length ? `<div class="posts">${out.join('')}</div>` : '';
+}
+async function postClip(id, platform) {
+  try { await api(`/api/clips/${id}/post`, {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({platform})}); }
+  catch (e) { alertless(e); }
+  lastSig=''; loadClips();
+}
+async function postAct(pid, act) {
+  try { await api(`/api/posts/${pid}/${act}`, {method:'POST'}); } catch (e) { alertless(e); }
+  lastSig=''; loadClips();
 }
 async function rev(id, v, reason = '') { await api(`/api/clips/${id}/review`, {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({review: v, reason})}); lastSig=''; loadClips(); refresh(); }
 
@@ -140,7 +170,7 @@ async function learning() {
   const when = t => new Date(t * 1000).toLocaleString([], {month:'short', day:'numeric', hour:'2-digit', minute:'2-digit'});
   const m = L.active_metrics;
   $('#learn').innerHTML = `<h3>Learning from your reviews</h3>
-    <div>${L.labels} usable verdicts (${L.approved} approved, ${L.rejected} rejected)</div>
+    <div>${L.labels} usable labels (${L.approved} worth it, ${L.rejected} not)${L.from_views ? `<br>${L.from_views} of them from real views: ${L.views_wins} did well, ${L.from_views - L.views_wins} missed` : ''}</div>
     <div>scoring with: <b style="color:var(--accent)">${L.active_version ? 'learned model v' + L.active_version : 'plain rule'}</b></div>
     ${m ? `<div>on held-out reviews: AUC ${m.learned.auc} vs rule ${m.rule.auc}</div>` : ''}
     ${L.labels_needed ? `<div>${L.labels_needed} more verdicts (with a mix of approve and reject) before it can learn</div>` : ''}

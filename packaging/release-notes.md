@@ -11,6 +11,8 @@ clipmind opens in its own window and adds a **clipmind icon** (Windows: Desktop 
 
 First time: **Settings → Speech & AI**, then paste your two free API keys: [Mistral](https://console.mistral.ai/api-keys) and [AssemblyAI](https://www.assemblyai.com/dashboard/api-keys). Another AI provider works too (OpenAI, Anthropic, Gemini, Groq, OpenRouter, DeepSeek, xAI, or Ollama with no key).
 
+Optional: **Settings → Posting** posts approved clips to your own YouTube channel and Instagram account (one-time setup in the [README](https://github.com/Paritsingla7/clipmind#posting-to-youtube)).
+
 **Updating:**
 - **Linux:** run `./install.sh` from the new download. Your clips, settings and keys are kept.
 - **Windows:** unzip the new version and copy your old `data` folder into it.

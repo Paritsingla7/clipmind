@@ -357,3 +357,39 @@ def test_delete_job_removes_its_clips_and_reviews_only(tmp_path):
     assert store.get_job(job) is None and store.get_job(other)
     assert [c["id"] for c in store.list_clips()] == [kept]
     assert store.feedback_events(gone) == [] and len(store.feedback_events(kept)) == 1
+
+
+# ------------------------------------------------------------------ labels from real views
+def posted(store, job, c, views_at_3, approved=True):
+    cid = store.save_clip(job, c.to_dict())
+    store.set_review(cid, "approved" if approved else "pending")
+    pid = store.add_post(cid, "youtube")
+    store.update_post(pid, status="posted", posted_at=1.0, stats={"views": views_at_3, "at_day": {"3": views_at_3}})
+    return cid
+
+
+def test_views_turn_into_labels_once_there_are_enough(tmp_path):
+    s = settings(tmp_path, views_min_posts=4, views_miss_pct=33)
+    store, job = new_store(tmp_path)
+    ids = [posted(store, job, cand(7, 7), v) for v in (50, 400, 900, 3000)]
+    labels = feedback.view_labels(store, s.feedback)
+    assert labels == {ids[0]: 0.0, ids[1]: 1.0, ids[2]: 1.0, ids[3]: 1.0}   # the bottom third is a miss
+    s.feedback.views_min_posts = 5
+    assert feedback.view_labels(store, s.feedback) == {}                     # not enough posted clips yet
+    s.feedback.views_min_posts, s.feedback.learn_from_views = 4, False
+    assert feedback.view_labels(store, s.feedback) == {}
+
+
+def test_views_win_over_the_verdict_in_training(tmp_path):
+    s = settings(tmp_path, views_min_posts=3)
+    store, job = new_store(tmp_path)
+    flop = posted(store, job, cand(8, 8), 10)                 # approved, but nobody watched it
+    unapproved = posted(store, job, cand(6, 6), 5000, approved=False)  # posted, then un-approved: still counts
+    posted(store, job, cand(7, 7), 700)
+    add_labeled(store, job, cand(3, 3), "rejected")
+    lr = feedback.Learner(store, s)
+    _, _, _, rows = lr.dataset()
+    by = {r["id"]: (r["label"], r["label_source"]) for r in rows}
+    assert by[flop] == (0.0, "views") and by[unapproved] == (1.0, "views") and len(rows) == 4
+    st = lr.status()
+    assert st["from_views"] == 3 and st["views_wins"] == 2 and st["labels"] == 4

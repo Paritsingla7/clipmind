@@ -34,6 +34,7 @@ GROUPS: dict[str, str] = {
     "titles": "YouTube titles",
     "detect": "Moment detection",
     "publish": "Publishing",
+    "posting": "Posting",
     "learning": "Learning from reviews",
     "live": "Live streams",
     "ai": "Speech & AI",
@@ -47,6 +48,8 @@ GROUP_HELP: dict[str, str] = {
     "titles": "Searchable YouTube titles for kept clips.",
     "detect": "How loud reactions, chat spikes and 'most replayed' peaks are turned into candidate moments.",
     "publish": "What every approved clip comes with in the data/approved folder.",
+    "posting": "Post approved clips to your own YouTube channel and Instagram account, and read how they do. "
+               "Setup: README, 'Posting to YouTube' and 'Posting to Instagram'.",
     "learning": "How your Approve / Reject verdicts tune the scoring over time.",
     "live": "Recording live streams, and clipping the part that aired before you started.",
     "ai": "API keys, speech-to-text and the AI judge.",
@@ -287,6 +290,35 @@ class PublishSettings(BaseModel):
     thumbnail: bool = opt(True, "Thumbnail", "A .jpg from the peak of the clip.", group="publish")
 
 
+class PostingSettings(BaseModel):
+    """Posting approved clips and reading their stats (see posting.py)."""
+    youtube: bool = opt(False, "Post to YouTube", "Lets clipmind post approved clips to the channel you connect "
+                        "below. Nothing is posted until you press Post on a clip, or turn on posting on Approve.",
+                        group="posting")
+    youtube_auto: bool = opt(False, "Post when I approve", "Every clip you approve joins the YouTube queue by "
+                             "itself.", group="posting")
+    privacy: Literal["private", "unlisted", "public"] = opt(
+        "private", "Visibility", "How posted clips start out on YouTube. Private first is a safe way to check a few; "
+        "you can change each one on YouTube later.", group="posting")
+    per_day: int = opt(6, "Posts per day", "At most this many per platform in any 24 hours; the rest wait in the "
+                       "queue. YouTube allows 100 uploads a day per Google project, Instagram 50 posts.",
+                       group="posting", ge=1, le=50)
+    gap_min: int = opt(60, "Minutes between posts", "Spreads posts out: a burst of Shorts at once reaches fewer "
+                       "people.", group="posting", unit="min", ge=0, le=1440)
+    instagram: bool = opt(False, "Post to Instagram", "Lets clipmind post approved clips as Reels to the Instagram "
+                          "account below.", group="posting")
+    instagram_auto: bool = opt(False, "Post to Instagram when I approve", "Every clip you approve joins the "
+                               "Instagram queue by itself.", group="posting")
+    graph_version: str = opt("v27.0", "Meta Graph API version", "Instagram's API version. Change it only when Meta "
+                             "retires this one.", group="posting", advanced=True, pattern=r"^v\d{2,3}\.\d$")
+    category: str = opt("20", "YouTube category", "Category number (20 = Gaming, 24 = Entertainment, 23 = Comedy).",
+                        group="posting", advanced=True, pattern=r"^\d{1,3}$")
+    stats_every_h: int = opt(6, "Check stats every", "How often the views, likes and comments of clips posted in "
+                             "the last 30 days are read back.", group="posting", unit="h", ge=1, le=48)
+    thumbnail: bool = opt(True, "Set the thumbnail", "Upload the clip's thumbnail too (needs a verified channel; "
+                          "skipped quietly if YouTube refuses).", group="posting", advanced=True)
+
+
 class FeedbackSettings(BaseModel):
     """Learning from Approve/Reject (see docs/feedback-loop.md)."""
     enabled: bool = opt(True, "Learn from my reviews", "Tune scoring from your Approve/Reject verdicts once enough "
@@ -328,6 +360,16 @@ class FeedbackSettings(BaseModel):
     learn_reasons: list[str] = opt(["", "boring", "needs_context"], "Reject reasons to learn from",
                                    "Rejections with these reasons teach the scorer. Render problems (bad cut, bad "
                                    "captions) say nothing about the moment.", group="learning", choices=REASONS)
+    learn_from_views: bool = opt(True, "Learn from views", "Once enough posted clips are old enough, how they did "
+                                 "teaches the scorer, and wins over your own verdict on those clips. Each clip is "
+                                 "compared with your other posted clips at the same age.", group="learning")
+    views_age_days: Literal[1, 3, 7] = opt(3, "Judge views at", "Views are compared at this age. Later is surer, "
+                                           "earlier learns sooner.", group="learning", unit="days")
+    views_min_posts: int = opt(8, "Posted clips needed", "Clips of that age needed on a platform before its views "
+                               "count.", group="learning", advanced=True, ge=3, le=200)
+    views_miss_pct: int = opt(33, "Counts as a miss below", "A posted clip with fewer views than this share of your "
+                              "other posted clips teaches 'not worth it'; the rest teach 'worth it'.",
+                              group="learning", advanced=True, unit="%", ge=10, le=90)
 
 
 class LiveSettings(BaseModel):
@@ -413,6 +455,17 @@ class Settings(BaseSettings):
     assemblyai_api_key: str = opt("", "AssemblyAI API key", "Cloud speech-to-text (the default transcriber). Free credit "
                                   "on sign-up: https://www.assemblyai.com/dashboard/api-keys",
                                   group="ai", secret=True, validation_alias="ASSEMBLYAI_API_KEY")
+    youtube_client_id: str = opt("", "Google client ID", "From your own Google Cloud project: an OAuth client of type "
+                                 "'Desktop app' with the YouTube Data API enabled. README, 'Posting to YouTube'.",
+                                 group="posting", max_length=200)
+    youtube_client_secret: str = opt("", "Google client secret", "The secret of that same OAuth client.",
+                                     group="posting", secret=True, validation_alias="YOUTUBE_CLIENT_SECRET")
+    instagram_user_id: str = opt("", "Instagram account ID", "The numeric ID of your Instagram Business or Creator "
+                                 "account. README, 'Posting to Instagram'.", group="posting",
+                                 pattern=r"^\d*$", max_length=40)
+    instagram_access_token: str = opt("", "Instagram access token", "A long-lived access token from your Meta app "
+                                      "(Facebook Login). It lasts about 60 days; paste a new one when it expires.",
+                                      group="posting", secret=True, validation_alias="INSTAGRAM_ACCESS_TOKEN")
     mistral_base_url: str = opt("https://api.mistral.ai/v1", "Mistral API address", "Change only for a proxy or "
                                 "a compatible endpoint.", group="ai", advanced=True, pattern=r"^https?://")
     transcriber: Literal["assemblyai", "whisper"] = opt(
@@ -425,6 +478,7 @@ class Settings(BaseSettings):
     facecam: FacecamSettings = FacecamSettings()
     titles: TitleSettings = TitleSettings()
     publish: PublishSettings = PublishSettings()
+    posting: PostingSettings = PostingSettings()
     feedback: FeedbackSettings = FeedbackSettings()
     live: LiveSettings = LiveSettings()
     downloads: DownloadSettings = DownloadSettings()

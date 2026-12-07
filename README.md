@@ -20,7 +20,7 @@ clipmind watches a stream for you:
 2. An AI judge scores each moment 0–10.
 3. The best ones become 1080×1920 Shorts: gameplay on top, the streamer's facecam below, and captions word by word.
 4. Each gets a searchable YouTube title.
-5. You approve or reject them in a review page. Approved clips land in a folder, ready to upload, and every verdict teaches the scorer what you like.
+5. You approve or reject them in a review page. Approved clips land in a folder, ready to upload, or clipmind posts them to your YouTube channel and Instagram for you. Every verdict, and later every clip's real views, teaches the scorer what works.
 
 It runs on your own computer. All you need are two free API keys.
 
@@ -59,10 +59,11 @@ clipmind opens in its own window and adds a **clipmind icon**: on Windows, to th
 - **Captions word by word**, in English or Hinglish written in Roman script (`kya baat hai`), in ready-made styles (bold pop, headline, clean, boxed, neon, minimal) with their fonts included, or your own font and colours.
 - **YouTube titles:** the streamer's searchable name first, then the game and what happens, with 2 alternatives you can switch to with one click.
 - **Ready to post.** Every approved clip comes with a description that credits the streamer, hashtags, subtitles and a thumbnail.
+- **Posts for you (optional).** To your own YouTube channel and Instagram account, one at a time with a daily limit, then shows each clip's views, likes and comments.
 - **Any AI.** Mistral by default; OpenAI, Anthropic, Gemini, Groq, OpenRouter, DeepSeek, xAI, or Ollama on your own computer with no key.
-- **Learns from you.** Approve and reject verdicts train a personal scorer. It switches on only once it beats the default rule.
+- **Learns from you and from views.** Approve and reject verdicts, and how posted clips actually do, train a personal scorer. It switches on only once it beats the default rule.
 - **Everything adjustable** on a Settings page: threshold, clip length, caption style, layout, title rules, detection and the AI's guidelines.
-- **Free-tier friendly**: requests are batched and rate-limited, and nothing uses a YouTube API quota.
+- **Free-tier friendly**: requests are batched and rate-limited. Finding clips uses no YouTube API quota; only posting does, from your own project.
 
 <p align="center"><img src="docs/images/settings.png" width="760" alt="The Settings page: caption style"></p>
 
@@ -164,7 +165,65 @@ Clicking **Approve** puts everything an upload needs into `data/approved/`:
 | `.jpg` | a thumbnail from the peak of the clip |
 | `.json` | everything else: hook, alternative titles, tags, score, transcript, source |
 
-If you later switch the title, the files are updated too; un-approving removes them. Each extra file can be turned off under **Settings → Publishing**. Uploading is out of scope here: that folder is the hand-off to the upload side.
+If you later switch the title, the files are updated too; un-approving removes them. Each extra file can be turned off under **Settings → Publishing**. That folder is also the hand-off if you upload by hand or with another tool.
+
+## Posting to YouTube
+
+clipmind can post approved clips to your own channel: press **Post to YouTube** on a clip, or turn on
+**Post when I approve**. Posts go out one at a time, at most *Posts per day* in 24 hours and *Minutes between posts*
+apart; the rest wait in the queue. They start as **private** unless you choose unlisted or public. A clip is never
+posted twice, and un-approving a queued clip takes it out of the queue (a posted video stays up).
+
+**One-time setup (about 5 minutes, free).** Uploading needs your own Google project, so the uploads count against
+your own daily limit (100 a day) and nobody else's.
+
+1. Open [console.cloud.google.com](https://console.cloud.google.com/), create a project (any name).
+2. **APIs & Services → Library**: enable **YouTube Data API v3**.
+3. **APIs & Services → OAuth consent screen** (Google Auth Platform): app name *clipmind*, your email, audience
+   **External**, and add yourself as a test user. Then set the publishing status to **In production**. Otherwise
+   Google ends the sign-in after 7 days. Google warns that the app is unverified when you sign in: that is your
+   own app, so choose *Advanced → Go to clipmind*.
+4. **Credentials → Create credentials → OAuth client ID**, type **Desktop app**. Copy the client ID and secret.
+5. In clipmind: **Settings → Posting**, paste both, save, then press **Connect YouTube**, pick your channel and allow
+   it. Your sign-in is kept in `data/.youtube.json`, readable only by you. **Disconnect** removes it and revokes it.
+
+Then turn on **Post to YouTube**. Each clip shows where it went, with its views, likes and comments.
+
+## Posting to Instagram
+
+The same queue posts approved clips as **Reels**: press **Post to Instagram** on a clip, or turn on **Post to
+Instagram when I approve**. The caption is the clip's description (title, credit to the streamer, hashtags).
+Instagram allows 50 posts through the API in 24 hours; *Posts per day* counts per platform.
+
+Instagram only allows this for a **Business or Creator** account linked to a **Facebook Page**, through your own
+Meta app. One-time setup:
+
+1. In the Instagram app, switch to a professional account (Business or Creator) and link it to a Facebook Page
+   you manage.
+2. At [developers.facebook.com](https://developers.facebook.com/apps/), create an app (type *Business*) and add
+   **Instagram** with **Facebook Login for Business**. While the app is in development mode it works for accounts
+   that have a role on the app, which includes you.
+3. In the [Graph API Explorer](https://developers.facebook.com/tools/explorer/), pick your app and add the
+   permissions `instagram_basic`, `instagram_content_publish`, `instagram_manage_insights`, `pages_show_list` and
+   `pages_read_engagement`, then **Generate Access Token** and allow it.
+4. Make it long-lived: open the token in the
+   [Access Token Debugger](https://developers.facebook.com/tools/debug/accesstoken/) and press **Extend Access
+   Token**. It lasts about 60 days; clipmind tells you on the clip and in Settings when it needs a new one.
+5. Find your account ID: in the Explorer, run `me/accounts?fields=instagram_business_account` and copy the
+   `instagram_business_account` `id`.
+6. In clipmind: **Settings → Posting**, paste the account ID and the token, press **Test key** (it shows your
+   @name), then turn on **Post to Instagram**.
+
+Clipmind uploads the video straight from your computer (no public web address needed); Instagram processes it for
+up to a few minutes before it is published. Views come from Instagram's insights, which can lag up to 48 hours.
+
+## Learning from views
+
+Once enough posted clips are a few days old (Settings → *Learning from reviews*: 8 clips at 3 days, by default),
+their views teach the scorer too. Each clip is ranked against your other posted clips of the same age on the same
+platform: the bottom third counts as a miss, the rest as a win. On those clips this wins over your Approve, because
+the score is meant to predict what strangers watch. The Learning panel shows how many labels came from views.
+Details: [docs/feedback-loop.md](docs/feedback-loop.md).
 
 ## Settings
 
@@ -203,7 +262,7 @@ Many clip downloads in a row can trigger YouTube's bot check. The app pauses bet
 
 **Whose streams can I clip?** Any public YouTube stream, live or finished. You're responsible for having the right to post what you clip. Many streamers welcome clippers, but check their rules.
 
-**Does it upload to YouTube?** No. Approved clips land in `data/approved/` with a description, hashtags, subtitles and a thumbnail, ready for you or any upload tool.
+**Does it upload to YouTube?** Yes, if you want: connect your channel under **Settings → Posting** ([setup](#posting-to-youtube)). Instagram Reels too ([setup](#posting-to-instagram)). Without that, approved clips land in `data/approved/` with a description, hashtags, subtitles and a thumbnail, ready for you or any upload tool.
 
 **Can other websites reach it?** No. clipmind has no login, so it refuses any request another website tries to make through your browser, and only answers at this computer's own address. To open it from your phone on the same network, set *Listen address* to `0.0.0.0` (Settings → App), or add the address under *Other addresses*.
 

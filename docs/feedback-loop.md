@@ -22,8 +22,7 @@ hand-tuned rule it starts from, and nothing it does may block or crash a job.
   **duplicate**. Only *moment* reasons (boring, needs context, or no reason) teach the score.
   Bad cut, bad captions and duplicate are about the render or the batch, not the moment, so they are logged but not
   learned from. Otherwise a captioning bug would teach the scorer that a great moment is bad.
-- `source` is `review` today. YouTube performance (views, retention) can be fed in later as `source=youtube`
-  by the upload side without changing anything here.
+- Posted clips also learn from real views (below, *Labels from views*).
 
 ### 2. Features (all already stored for every candidate, nothing is re-downloaded)
 
@@ -105,3 +104,21 @@ Not done on purpose:
 
 numpy only. Training on 1 000 labels is a few milliseconds on CPU, and storage is a few KB per model in the existing
 SQLite file. No GPU, no new service, no new dependency. Exploration adds about 2 clip downloads per stream.
+
+
+## Labels from views (added in 0.4.0)
+
+Posted clips (posting.py) have their views read every few hours, and the views at ages 1, 3 and 7 days are kept.
+Once a platform has enough posted clips of the chosen age (`views_min_posts`, default 8, at `views_age_days`,
+default 3), each of those clips gets a label from how it did: its views are ranked among your other posted clips
+of the same age on the same platform, and the bottom third (`views_miss_pct`) counts as *not worth it*, the rest
+as *worth it*. A clip posted to several platforms gets its average rank.
+
+- **Views win over the verdict** on the clips they cover. Approving says what you liked; views say what strangers
+  watched, which is what the score is for. A posted clip you later un-approve still counts.
+- **Ranked, not absolute.** A small channel learns as well as a big one, and a growing channel doesn't make every
+  old clip look like a flop: each clip is compared with clips of the same age.
+- **Same model, same safety.** The labels go into the same logistic model, with the same cross-validation gate:
+  a scorer trained on them is used only if it beats the rule.
+- Every clip that is posted was approved, so views can only split the approved side. Your rejections stay the
+  examples of clearly bad moments.

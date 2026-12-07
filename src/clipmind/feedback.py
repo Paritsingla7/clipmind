@@ -208,6 +208,31 @@ def cross_validate(X: np.ndarray, y: np.ndarray, channels: list[str], prior: Mod
     return {"learned": avg(learned), "rule": avg(rule)}
 
 
+# ---------------------------------------------------------------- labels from views (posting.py reads them)
+def view_labels(store: Store, fb: FeedbackSettings) -> dict[str, float]:
+    """clip id -> 1.0 (did well) or 0.0 (a miss), from its views at `views_age_days`, ranked among your other
+    posted clips of that age on the same platform. A platform counts once it has `views_min_posts` such clips;
+    a clip posted to several platforms gets its average rank."""
+    if not fb.learn_from_views:
+        return {}
+    age = str(fb.views_age_days)
+    by_platform: dict[str, list[tuple[str, int]]] = {}
+    for p in store.list_posts(status="posted"):
+        v = (p["stats"].get("at_day") or {}).get(age)
+        if v is not None:
+            by_platform.setdefault(p["platform"], []).append((p["clip_id"], int(v)))
+    ranks: dict[str, list[float]] = {}
+    for items in by_platform.values():
+        if len(items) < fb.views_min_posts:
+            continue
+        vals = [v for _, v in items]
+        for cid, v in items:  # share of the others below it, ties counted half
+            below, same = sum(x < v for x in vals), sum(x == v for x in vals) - 1
+            ranks.setdefault(cid, []).append((below + 0.5 * same) / max(1, len(vals) - 1))
+    cut = fb.views_miss_pct / 100
+    return {cid: 1.0 if sum(r) / len(r) >= cut else 0.0 for cid, r in ranks.items()}
+
+
 # ---------------------------------------------------------------- the learner (one per database)
 class Learner:
     def __init__(self, store: Store, s: Settings):
@@ -259,23 +284,36 @@ class Learner:
 
     # ---- training
     def dataset(self) -> tuple[np.ndarray, np.ndarray, list[str], list[dict[str, Any]]]:
+        """Your verdicts, with how posted clips actually did in place of the verdict where that is known.
+        Each row's label is in r["label"], and where it came from in r["label_source"] (review / views)."""
         learn = set(self.s.feedback.learn_reasons)
-        rows = [r for r in self.store.labeled_clips() if (r.get("review_reason") or "") in learn]
+        views = view_labels(self.store, self.s.feedback)
+        rows = [r for r in self.store.labeled_clips()
+                if r["id"] in views or (r.get("review_reason") or "") in learn]
+        have = {r["id"] for r in rows}
+        rows += self.store.labeled_clips(sorted(set(views) - have))  # posted, then un-approved: views still count
+        for r in rows:
+            if r["id"] in views:
+                r["label"], r["label_source"] = views[r["id"]], "views"
+            else:
+                r["label"], r["label_source"] = (1.0 if r["review"] == "approved" else 0.0), "review"
         if not rows:
             return np.zeros((0, len(FEATURES))), np.zeros(0), [], []
         X = np.vstack([row_features(r) for r in rows])
-        y = np.array([1.0 if r["review"] == "approved" else 0.0 for r in rows])
+        y = np.array([r["label"] for r in rows])
         return X, y, [r.get("channel") or "" for r in rows], rows
 
     def status(self) -> dict[str, Any]:
         fb = self.s.feedback
-        _, y, _, _ = self.dataset()
+        _, y, _, rows = self.dataset()
         n_pos, n = int(y.sum()), len(y)
+        from_views = [r for r in rows if r["label_source"] == "views"]
         m = self.model()
         need = max(0, fb.min_labels - n, fb.min_per_class - n_pos, fb.min_per_class - (n - n_pos))
         active = self.store.active_model() if m.version else None
         return {"enabled": fb.enabled, "active_version": m.version, "labels": n, "approved": n_pos,
-                "rejected": n - n_pos, "labels_needed": need,
+                "rejected": n - n_pos, "labels_needed": need, "from_views": len(from_views),
+                "views_wins": sum(r["label"] == 1.0 for r in from_views),
                 "active_metrics": active["metrics"] if active else None, "last": self.last_result,
                 "models": [{k: r[k] for k in ("version", "created", "status", "n_labels", "n_pos", "metrics", "note")}
                            for r in self.store.list_models()]}
@@ -303,7 +341,7 @@ class Learner:
         with self._lock:
             X, y, chans, rows = self.dataset()
             n, n_pos = len(y), int(y.sum())
-            h = hashlib.sha1("|".join(sorted(f"{r['id']}:{r['review']}" for r in rows)).encode()).hexdigest()[:16]
+            h = hashlib.sha1("|".join(sorted(f"{r['id']}:{r['label']}" for r in rows)).encode()).hexdigest()[:16]
             if n < fb.min_labels or min(n_pos, n - n_pos) < fb.min_per_class:
                 self.last_result = {"outcome": "waiting", "labels": n, "approved": n_pos,
                                     "detail": f"needs {fb.min_labels} learnable labels with at least "

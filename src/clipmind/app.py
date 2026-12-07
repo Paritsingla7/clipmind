@@ -6,13 +6,14 @@ import logging
 import shutil
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import feedback, guard, llm, publish, sources, watch
+from . import feedback, guard, llm, posting, publish, sources, watch, youtube
 from .config import IN_DOCKER, REASONS, Settings
 from .jobs import JobManager
 from .providers import resolve
@@ -46,7 +47,8 @@ for _j in store.list_jobs():  # threads do not survive a restart
     if _j["status"] in ("queued", "running"):
         store.update_job(_j["id"], status="interrupted", message="server restarted while this was running")
 watcher = watch.Watcher(cfg, store, manager.start)
-app = FastAPI(title="clipmind", on_startup=[watcher.run], on_shutdown=[watcher.stop])
+poster = posting.Poster(cfg, store, on_new_views=learner.notify)
+app = FastAPI(title="clipmind", on_startup=[watcher.run, poster.run], on_shutdown=[watcher.stop, poster.stop])
 
 
 @app.middleware("http")
@@ -103,7 +105,10 @@ def get_cfg() -> dict:
             "llm": ai.ready, "llm_key_field": "Mistral API key" if ai.name == "mistral" else "AI API key",
             "assemblyai": bool(s.assemblyai_api_key), "reasons": REASONS[1:],
             "learn_reasons": s.feedback.learn_reasons, "settings_problem": config.problem,
-            "watching": len(watch.channels(s.live.watch_channels))}
+            "watching": len(watch.channels(s.live.watch_channels)),
+            # where a clip can be posted right now (the Post button)
+            "platforms": {k: {"label": p.label, "ready": p.enabled() and p.connected()}
+                          for k, p in poster.platforms.items()}}
 
 
 @app.get("/api/watch")
@@ -208,9 +213,11 @@ def rerender(jid: str, only_missing: bool = False) -> dict:
 @app.get("/api/jobs/{jid}/clips")
 def job_clips(jid: str) -> list[dict]:
     clips = store.list_clips(jid)
+    posts = poster.for_clips({c["id"] for c in clips})
     for c in clips:
         c["has_video"] = bool(c["clip_path"] and Path(c["clip_path"]).exists())
         c["data"].pop("words", None)
+        c["posts"] = posts.get(c["id"], [])
     return clips
 
 
@@ -234,6 +241,15 @@ def review(cid: str, body: Review) -> dict:
     store.set_review(cid, body.review, body.reason if body.review == "rejected" else "")
     learner.notify()
     _export(cid)
+    if body.review != "approved":
+        poster.unqueue_clip(cid)
+    else:
+        for name, p in poster.platforms.items():
+            if p.enabled() and p.auto():
+                try:
+                    poster.queue(cid, name)
+                except ValueError as e:  # e.g. not connected: the review is saved either way
+                    log.info("not queued for %s: %s", p.label, e)
     return {"ok": True}
 
 
@@ -247,6 +263,79 @@ def _export(cid: str) -> None:
         publish.export(c, store.get_job(c["job_id"]) or {}, cfg().data_dir / "approved", cfg().publish)
     except Exception as e:  # the review itself is saved either way
         log.warning("hand-off export failed for %s: %s", cid, e)
+
+
+# ---------------------------------------------------------------- posting (posting.py, youtube.py)
+class PostTo(BaseModel):
+    platform: str = "youtube"
+
+
+@app.get("/api/posting")
+def posting_status() -> dict:
+    return poster.status()
+
+
+@app.post("/api/posting/refresh")
+def posting_refresh() -> dict:
+    """Read the stats of recent posts now, instead of waiting for the next check."""
+    return {"updated": poster.refresh_stats()}
+
+
+@app.post("/api/clips/{cid}/post")
+def post_clip(cid: str, body: PostTo) -> dict:
+    try:
+        return poster.queue(cid, body.platform)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/api/posts/{pid}/cancel")
+def cancel_post(pid: int) -> dict:
+    if not poster.cancel(pid):
+        raise HTTPException(409, "only a queued post can be cancelled")
+    return {"ok": True}
+
+
+@app.post("/api/posts/{pid}/retry")
+def retry_post(pid: int) -> dict:
+    if not poster.retry(pid):
+        raise HTTPException(409, "only a failed post can be tried again")
+    return {"ok": True}
+
+
+def _youtube() -> Any:
+    return poster.platforms["youtube"]
+
+
+@app.get("/api/youtube/connect")
+def youtube_connect(request: Request) -> Response:
+    """Off to Google's sign-in; it sends the browser back to /api/youtube/callback on this same address."""
+    redirect = f"http://{request.headers.get('host', f'127.0.0.1:{cfg().port}')}{youtube.CALLBACK}"
+    try:
+        return RedirectResponse(_youtube().sign_in_url(redirect))
+    except posting.PostError as e:
+        return RedirectResponse(f"/settings?posting_error={quote(str(e))}#g-posting")
+
+
+@app.get("/api/youtube/callback")
+def youtube_callback(state: str = "", code: str = "", error: str = "") -> Response:
+    if error or not code:
+        msg = "Google sign-in was cancelled" if error == "access_denied" else f"Google sign-in failed: {error or 'no code'}"
+        return RedirectResponse(f"/settings?posting_error={quote(msg)}#g-posting")
+    try:
+        channel = _youtube().finish_sign_in(state, code)
+    except posting.PostError as e:
+        return RedirectResponse(f"/settings?posting_error={quote(str(e))}#g-posting")
+    except Exception as e:
+        log.exception("YouTube sign-in failed")
+        return RedirectResponse(f"/settings?posting_error={quote(f'sign-in failed: {e}')}#g-posting")
+    return RedirectResponse(f"/settings?posting_ok={quote(f'Connected to {channel}')}#g-posting")
+
+
+@app.post("/api/youtube/disconnect")
+def youtube_disconnect() -> dict:
+    _youtube().disconnect()
+    return {"ok": True}
 
 
 class Title(BaseModel):
