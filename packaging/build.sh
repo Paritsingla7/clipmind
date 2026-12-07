@@ -31,7 +31,7 @@ tar -C "$WORK" -czf "$OUT/clipmind-$VERSION-linux.tar.gz" "clipmind-$VERSION-lin
 W="$WORK/clipmind-$VERSION-windows"
 mkdir -p "$W/launcher" "$W/data"
 cp "$TREE/start.bat" "$TREE/stop.bat" "$TREE/packaging/windows/README.txt" "$TREE/LICENSE" "$W/"
-cp "$TREE/launcher/make-shortcut.ps1" "$TREE/launcher/window.ps1" "$TREE/launcher/clipmind.ico" "$W/launcher/"
+cp "$TREE/launcher/make-shortcut.ps1" "$TREE/launcher/window.ps1" "$TREE/launcher/port.ps1" "$TREE/launcher/clipmind.ico" "$W/launcher/"
 cp "$TREE/data/.gitkeep" "$W/data/"
 # the compose file runs the published image instead of building from source, and only while the app is
 # open (no restart after a reboot: the app window starts and stops it)
