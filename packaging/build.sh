@@ -23,7 +23,7 @@ L="$WORK/clipmind-$VERSION-linux"
 mkdir -p "$L/data"
 cp -r "$TREE/src" "$TREE/docs" "$TREE/pyproject.toml" "$TREE/README.md" "$TREE/LICENSE" "$TREE/.env.example" \
       "$TREE/start.sh" "$TREE/stop.sh" "$L/"
-cp "$TREE/packaging/linux/install.sh" "$TREE/packaging/linux/uninstall.sh" "$L/"
+cp "$TREE/packaging/linux/install.sh" "$TREE/packaging/linux/uninstall.sh" "$TREE/packaging/linux/update.sh" "$L/"
 cp "$TREE/data/.gitkeep" "$L/data/"
 tar -C "$WORK" -czf "$OUT/clipmind-$VERSION-linux.tar.gz" "clipmind-$VERSION-linux"
 

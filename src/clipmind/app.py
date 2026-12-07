@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import feedback, guard, llm, posting, publish, sources, watch, youtube
+from . import feedback, guard, llm, posting, publish, sources, updates, watch, youtube
 from .config import IN_DOCKER, REASONS, Settings
 from .jobs import JobManager
 from .providers import resolve
@@ -48,6 +48,7 @@ for _j in store.list_jobs():  # threads do not survive a restart
         store.update_job(_j["id"], status="interrupted", message="server restarted while this was running")
 watcher = watch.Watcher(cfg, store, manager.start)
 poster = posting.Poster(cfg, store, on_new_views=learner.notify)
+updater = updates.Updates(cfg)
 app = FastAPI(title="clipmind", on_startup=[watcher.run, poster.run], on_shutdown=[watcher.stop, poster.stop])
 
 
@@ -263,6 +264,30 @@ def _export(cid: str) -> None:
         publish.export(c, store.get_job(c["job_id"]) or {}, cfg().data_dir / "approved", cfg().publish)
     except Exception as e:  # the review itself is saved either way
         log.warning("hand-off export failed for %s: %s", cid, e)
+
+
+# ---------------------------------------------------------------- updates (updates.py)
+def _busy_jobs() -> int:
+    return sum(j["status"] in ("queued", "running") for j in store.list_jobs())
+
+
+@app.get("/api/update")
+def update_status() -> dict:
+    return updater.status(_busy_jobs())
+
+
+@app.post("/api/update/check")
+def update_check() -> dict:
+    updater.latest(force=True)
+    return updater.status(_busy_jobs())
+
+
+@app.post("/api/update/install")
+def update_install() -> dict:
+    try:
+        return updater.install(_busy_jobs())
+    except RuntimeError as e:
+        raise HTTPException(409, str(e))
 
 
 # ---------------------------------------------------------------- posting (posting.py, youtube.py)

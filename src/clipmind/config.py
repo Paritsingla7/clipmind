@@ -439,6 +439,8 @@ class Settings(BaseSettings):
     allowed_hosts: str = opt("", "Other addresses", "Comma-separated names or IPs this app may be opened at, "
                              "besides this computer (e.g. 192.168.1.20). * allows any. Requests from other "
                              "websites are always refused.", group="app", advanced=True, max_length=500)
+    check_updates: bool = opt(True, "Check for updates", "Once a day, ask GitHub whether a newer clipmind is out, and "
+                              "offer it at the top of the page. Sends nothing about you.", group="app")
     llm_provider: Literal["mistral", "openai", "anthropic", "gemini", "groq", "openrouter", "deepseek", "xai",
                           "ollama"] = opt("mistral", "AI provider", "Who judges moments and writes titles. Mistral "
                                           "uses the Mistral key below; every other provider uses the AI API key. "

@@ -31,6 +31,7 @@ if [ "$SRC" != "$DEST" ]; then
   tar -C "$SRC" --exclude=./data --exclude=./.env --exclude=./.venv -cf - . | tar -C "$DEST" -xf -
 fi
 mkdir -p "$DEST/data"
+echo "linux" > "$DEST/.installed"   # this copy came from the Linux package: it may update itself (updates.py)
 
 # the Python environment, rebuilt when the Python version changed
 want="$("$PY" -c 'import sys; print("%d.%d" % sys.version_info[:2])')"

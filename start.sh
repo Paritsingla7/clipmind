@@ -116,8 +116,8 @@ open_window() {
   fi
   echo "clipmind is open. Closing its window stops it."
   "$b" "${args[@]}" >/dev/null 2>&1 || true
-  # the window is closed: stop everything
-  "$ROOT/stop.sh"
+  # the window is closed: stop everything (unless an update closed it: it starts clipmind again itself)
+  [ -f "$ROOT/data/.updating" ] || "$ROOT/stop.sh"
 }
 
 start_native() {
@@ -150,24 +150,28 @@ start_docker() {
   wait_up 120 || fail "The app did not answer at $URL. Logs: docker compose logs -f"
 }
 
-if [ "${1:-}" = "--shortcut" ]; then
-  install_shortcut force
-  exit 0
-fi
+main() {
+  if [ "${1:-}" = "--shortcut" ]; then
+    install_shortcut force
+    return 0
+  fi
+  case "$MODE" in
+    native|docker) ;;
+    *) fail "CLIPMIND_LAUNCH must be auto, native or docker (got '$MODE')." ;;
+  esac
+  pick_port
+  if ! up; then
+    "start_$MODE"
+  fi
+  install_shortcut
+  echo "clipmind is running at $URL ($MODE)"
+  # first run without keys: point the way (the page shows key status as "mistral":true/false)
+  if curl -sf "$URL/api/settings" | grep -q '"llm":false\|"assemblyai":false'; then
+    say "Add your API keys: Settings -> Speech & AI (free Mistral, or another AI provider, and AssemblyAI keys)."
+  fi
+  open_window
+}
 
-case "$MODE" in
-  native|docker) ;;
-  *) fail "CLIPMIND_LAUNCH must be auto, native or docker (got '$MODE')." ;;
-esac
-
-pick_port
-if ! up; then
-  "start_$MODE"
-fi
-install_shortcut
-echo "clipmind is running at $URL ($MODE)"
-# first run without keys: point the way (the page shows key status as "mistral":true/false)
-if curl -sf "$URL/api/settings" | grep -q '"llm":false\|"assemblyai":false'; then
-  say "Add your API keys: Settings -> Speech & AI (free Mistral, or another AI provider, and AssemblyAI keys)."
-fi
-open_window
+# all of it in one function called from one line: an update may replace this file while it waits for the
+# window, and bash reads a script as it goes; this way nothing more is read from the file
+main "$@"; exit $?
