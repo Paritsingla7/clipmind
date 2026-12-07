@@ -5,7 +5,7 @@ set -euo pipefail
 PKG="$(realpath "$1")"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
-export CLIPMIND_HOME="$WORK/home" XDG_DATA_HOME="$WORK/xdg" CLIPMIND_NO_WINDOW=1
+export CLIPMIND_HOME="$WORK/home" XDG_DATA_HOME="$WORK/xdg" CLIPMIND_NO_WINDOW=1 CLIPMIND_NO_NOTIFY=1  # quiet: no desktop pop-ups
 URL="http://127.0.0.1:${CLIPMIND_HOST_PORT:-8765}"
 
 tar -C "$WORK" -xzf "$PKG"

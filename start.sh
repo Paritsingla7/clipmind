@@ -11,7 +11,7 @@
 #
 # On Linux it also adds clipmind (with its icon) to your app launcher; CLIPMIND_NO_SHORTCUT=1 skips that.
 # ./start.sh --shortcut only (re)writes that launcher entry. CLIPMIND_NO_WINDOW=1 starts it without a window
-# (servers, tests). Stop: ./stop.sh
+# (servers, tests); CLIPMIND_NO_NOTIFY=1 skips desktop notifications. Stop: ./stop.sh
 # Port: 8765, or the next free one if another app has it (remembered in data/.port). CLIPMIND_HOST_PORT=N
 # forces a port.
 set -euo pipefail
@@ -29,7 +29,7 @@ fi
 # started from the app launcher there is no terminal, so messages also go to a desktop notification
 say() {
   echo "$1"
-  if command -v notify-send >/dev/null 2>&1; then notify-send -i "$ICON" "clipmind" "$1" || true; fi
+  if [ -z "${CLIPMIND_NO_NOTIFY:-}" ] && command -v notify-send >/dev/null 2>&1; then notify-send -i "$ICON" "clipmind" "$1" || true; fi
 }
 fail() { say "$1"; exit 1; }
 # clipmind is answering at $URL (not just anything: another app may use the same port)

@@ -17,7 +17,7 @@ done
 port="${CLIPMIND_HOST_PORT:-$(cat data/.port 2>/dev/null || echo 8765)}"
 running="$(curl -sf "http://127.0.0.1:${port}/api/jobs" 2>/dev/null \
   | grep -o '"status": *"\(running\|queued\)"' | wc -l || true)"
-if [ "${running:-0}" -gt 0 ] && command -v notify-send >/dev/null 2>&1; then
+if [ "${running:-0}" -gt 0 ] && [ -z "${CLIPMIND_NO_NOTIFY:-}" ] && command -v notify-send >/dev/null 2>&1; then
   notify-send -i "$ROOT/src/clipmind/web/icon.png" "clipmind" \
     "Stopped with $running job(s) still running. They show as interrupted; start them again from the Clips page." || true
 fi

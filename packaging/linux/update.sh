@@ -10,7 +10,7 @@ VERSION="$1" URL="$2" SUM="${3:-}"
 WORK="$ROOT/data/.update"
 mkdir -p "$WORK"
 ICON="$ROOT/src/clipmind/web/icon.png"
-say() { echo "$1"; command -v notify-send >/dev/null 2>&1 && notify-send -i "$ICON" "clipmind" "$1" || true; }
+say() { echo "$1"; [ -z "${CLIPMIND_NO_NOTIFY:-}" ] && command -v notify-send >/dev/null 2>&1 && notify-send -i "$ICON" "clipmind" "$1" || true; }
 result() { printf '{"ok": %s, "version": "%s", "detail": "%s", "at": %s}\n' "$1" "$VERSION" "$2" "$(date +%s)" \
              > "$WORK/result.json"; }
 echo "---- $(date) updating to $VERSION from $URL"
