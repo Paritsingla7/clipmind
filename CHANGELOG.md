@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.4.0
+
+**New**
+- **Post to YouTube.** Connect your own channel once (your own free Google project; setup in the README), then press
+  **Post to YouTube** on an approved clip, or turn on posting on Approve. Posts go out one at a time, with a daily
+  limit and a gap between them, as private, unlisted or public, with the clip's title, description (credit to the
+  streamer) and hashtags. Never posted twice; un-approving takes a clip out of the queue.
+- **Post to Instagram.** The same queue posts Reels to your Business or Creator account, uploading straight from
+  your computer.
+- **Views on every posted clip.** Views, likes and comments are read back every few hours and shown on the clip.
+- **Learning from views.** Once enough posted clips are a few days old, how they did teaches the scorer: each clip
+  is ranked against your other posted clips of the same age, and on those clips views win over your own verdict.
+
+**Changed**
+- Settings has a new **Posting** section; the learning section has the views settings.
+
 ## 0.3.2
 
 **Fixed**

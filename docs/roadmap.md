@@ -39,15 +39,15 @@ Each step is its own branch, stacked on the one before, with tests and docs. Sta
 
 ## Part 2: posting and learning from views (planned 2026-12-07)
 
-Until now clipmind stopped at a ready-to-post folder. Part 2 posts approved clips itself and learns from how
+Before 0.4.0 clipmind stopped at a ready-to-post folder. Part 2 posts approved clips itself and learns from how
 they actually do: views on YouTube and Instagram become labels for the scorer, next to Approve and Reject.
 
 | # | Step | What it does | Status |
 |---|---|---|---|
-| A | **YouTube upload** | Connect your own channel once (Google sign-in). Approved clips go into an upload queue: posted one by one with a daily limit and a gap between posts, as private, unlisted or public, with the publish kit's title, description and hashtags. Upload by hand per clip, or automatically on Approve. | planned |
-| B | **Stats** | Every few hours, read views, likes and comments of each posted clip; show them on the clip. | planned |
-| C | **Learn from views** | When a posted clip is a few days old, compare its views with your other posted clips. Above the middle counts as a win, below as a miss, and that teaches the scorer, the same way Approve and Reject do. Views matter more than your own taste once there are enough of them. | planned |
-| D | **Instagram Reels** | The same for Instagram: post as a Reel, read its views, learn from them. | planned |
+| A | **YouTube upload** | Connect your own channel once (Google sign-in). Approved clips go into an upload queue: posted one by one with a daily limit and a gap between posts, as private, unlisted or public, with the publish kit's title, description and hashtags. Upload by hand per clip, or automatically on Approve. | done (0.4.0) |
+| B | **Stats** | Every few hours, read views, likes and comments of each posted clip; show them on the clip. | done (0.4.0) |
+| C | **Learn from views** | When a posted clip is a few days old, compare its views with your other posted clips. Above the middle counts as a win, below as a miss, and that teaches the scorer, the same way Approve and Reject do. Views matter more than your own taste once there are enough of them. | done (0.4.0) |
+| D | **Instagram Reels** | The same for Instagram: post as a Reel, read its views, learn from them. | done (0.4.0) |
 
 ### What the platforms allow (checked against their live docs, 2026-12-07)
 

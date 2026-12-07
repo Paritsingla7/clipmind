@@ -20,7 +20,7 @@ clipmind watches a stream for you:
 2. An AI judge scores each moment 0–10.
 3. The best ones become 1080×1920 Shorts: gameplay on top, the streamer's facecam below, and captions word by word.
 4. Each gets a searchable YouTube title.
-5. You approve or reject them in a review page. Approved clips land in a folder, ready to upload, and every verdict teaches the scorer what you like.
+5. You approve or reject them in a review page. Approved clips land in a folder, ready to upload, or clipmind posts them to your YouTube channel and Instagram for you. Every verdict, and later every clip's real views, teaches the scorer what works.
 
 It runs on your own computer. All you need are two free API keys.
 
@@ -59,10 +59,11 @@ clipmind opens in its own window and adds a **clipmind icon**: on Windows, to th
 - **Captions word by word**, in English or Hinglish written in Roman script (`kya baat hai`), in ready-made styles (bold pop, headline, clean, boxed, neon, minimal) with their fonts included, or your own font and colours.
 - **YouTube titles:** the streamer's searchable name first, then the game and what happens, with 2 alternatives you can switch to with one click.
 - **Ready to post.** Every approved clip comes with a description that credits the streamer, hashtags, subtitles and a thumbnail.
+- **Posts for you (optional).** To your own YouTube channel and Instagram account, one at a time with a daily limit, then shows each clip's views, likes and comments.
 - **Any AI.** Mistral by default; OpenAI, Anthropic, Gemini, Groq, OpenRouter, DeepSeek, xAI, or Ollama on your own computer with no key.
-- **Learns from you.** Approve and reject verdicts train a personal scorer. It switches on only once it beats the default rule.
+- **Learns from you and from views.** Approve and reject verdicts, and how posted clips actually do, train a personal scorer. It switches on only once it beats the default rule.
 - **Everything adjustable** on a Settings page: threshold, clip length, caption style, layout, title rules, detection and the AI's guidelines.
-- **Free-tier friendly**: requests are batched and rate-limited, and nothing uses a YouTube API quota.
+- **Free-tier friendly**: requests are batched and rate-limited. Finding clips uses no YouTube API quota; only posting does, from your own project.
 
 <p align="center"><img src="docs/images/settings.png" width="760" alt="The Settings page: caption style"></p>
 
@@ -261,7 +262,7 @@ Many clip downloads in a row can trigger YouTube's bot check. The app pauses bet
 
 **Whose streams can I clip?** Any public YouTube stream, live or finished. You're responsible for having the right to post what you clip. Many streamers welcome clippers, but check their rules.
 
-**Does it upload to YouTube?** No. Approved clips land in `data/approved/` with a description, hashtags, subtitles and a thumbnail, ready for you or any upload tool.
+**Does it upload to YouTube?** Yes, if you want: connect your channel under **Settings → Posting** ([setup](#posting-to-youtube)). Instagram Reels too ([setup](#posting-to-instagram)). Without that, approved clips land in `data/approved/` with a description, hashtags, subtitles and a thumbnail, ready for you or any upload tool.
 
 **Can other websites reach it?** No. clipmind has no login, so it refuses any request another website tries to make through your browser, and only answers at this computer's own address. To open it from your phone on the same network, set *Listen address* to `0.0.0.0` (Settings → App), or add the address under *Other addresses*.
 
