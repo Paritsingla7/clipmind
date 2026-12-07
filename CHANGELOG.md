@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.2
+
+**Fixed**
+- **Windows: another app on clipmind's port.** The same fix as 0.3.1, now in the Windows launcher: `start.bat`
+  checks it is really clipmind answering, moves to the next free port when another app has 8765 (remembered in
+  `data\.port`), and refuses a port you chose yourself if it is taken. Tested on a real Windows machine in CI.
+
 ## 0.3.1
 
 **Fixed**

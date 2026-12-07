@@ -41,3 +41,19 @@ jobs:
         run: |
           sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
           packaging/test-linux.sh dist/clipmind-*-linux.tar.gz
+
+  # the Windows launcher on a real Windows machine (port handling; Docker can't run the Linux image there)
+  windows-launcher:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Test the Windows launcher
+        shell: pwsh
+        run: |
+          # the launcher files as the Windows package has them (build.sh needs zip, which Windows lacks)
+          $pkg = Join-Path $env:RUNNER_TEMP 'clipmind-windows'
+          New-Item -ItemType Directory -Force "$pkg/launcher", "$pkg/data" | Out-Null
+          Copy-Item start.bat, stop.bat, docker-compose.yml $pkg
+          Copy-Item launcher/*.ps1, launcher/clipmind.ico "$pkg/launcher"
+          packaging/test-windows.ps1 -Pkg $pkg

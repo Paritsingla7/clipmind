@@ -16,6 +16,8 @@ Clip, score and shortlist moments from YouTube streams.
    and paste its key as AI API key.)
 
 Closing the clipmind window stops clipmind. stop.bat also stops it.
+If another app already uses clipmind's port (8765), clipmind picks the next
+free port by itself and remembers it.
 Your clips, settings and keys are in the data folder next to this file.
 Approved clips are in data\approved.
 

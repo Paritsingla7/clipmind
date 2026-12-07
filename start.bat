@@ -2,10 +2,26 @@
 rem One-click start for Windows: starts clipmind in Docker and opens it in its own window.
 rem The first run also adds a clipmind icon to the Desktop and the Start menu.
 rem Closing the clipmind window stops it (set CLIPMIND_KEEP_RUNNING=1 to keep it running). Stop by hand: stop.bat
+rem Port: 8765, or the next free one if another app has it (remembered in data\.port). CLIPMIND_HOST_PORT=N
+rem forces a port.
 setlocal
 title clipmind
 cd /d "%~dp0"
-if "%CLIPMIND_HOST_PORT%"=="" set CLIPMIND_HOST_PORT=8765
+
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0launcher\port.ps1" -Root "%~dp0." -Forced "%CLIPMIND_HOST_PORT%"
+set "PORTCODE=%errorlevel%"
+if "%PORTCODE%"=="2" (
+  echo Port %CLIPMIND_HOST_PORT% is used by another app. Close it, or choose another port: set CLIPMIND_HOST_PORT=8780
+  pause
+  exit /b 1
+)
+if "%PORTCODE%"=="1" (
+  echo No free port between 8765 and 8799. Close another app, then start clipmind again.
+  pause
+  exit /b 1
+)
+set /p CLIPMIND_HOST_PORT=<"%~dp0data\.port"
+if "%PORTCODE%"=="3" echo Another app uses clipmind's usual port, so clipmind uses port %CLIPMIND_HOST_PORT%.
 set "URL=http://127.0.0.1:%CLIPMIND_HOST_PORT%"
 
 where docker >nul 2>nul
@@ -43,7 +59,8 @@ exit /b 1
 
 set /a tries=0
 :waitApp
-curl -sf -o nul "%URL%" >nul 2>nul
+rem it is clipmind answering (not just anything on this port)
+curl -sf "%URL%/api/settings" 2>nul | findstr /c:"threshold" >nul
 if not errorlevel 1 goto appOk
 set /a tries+=1
 if %tries% geq 60 goto appSlow
