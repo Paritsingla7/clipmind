@@ -11,7 +11,7 @@
 #
 # On Linux it also adds clipmind (with its icon) to your app launcher; CLIPMIND_NO_SHORTCUT=1 skips that.
 # ./start.sh --shortcut only (re)writes that launcher entry. CLIPMIND_NO_WINDOW=1 starts it without a window
-# (servers, tests). Stop: ./stop.sh
+# (servers, tests); CLIPMIND_NO_NOTIFY=1 skips desktop notifications. Stop: ./stop.sh
 # Port: 8765, or the next free one if another app has it (remembered in data/.port). CLIPMIND_HOST_PORT=N
 # forces a port.
 set -euo pipefail
@@ -29,7 +29,7 @@ fi
 # started from the app launcher there is no terminal, so messages also go to a desktop notification
 say() {
   echo "$1"
-  if command -v notify-send >/dev/null 2>&1; then notify-send -i "$ICON" "clipmind" "$1" || true; fi
+  if [ -z "${CLIPMIND_NO_NOTIFY:-}" ] && command -v notify-send >/dev/null 2>&1; then notify-send -i "$ICON" "clipmind" "$1" || true; fi
 }
 fail() { say "$1"; exit 1; }
 # clipmind is answering at $URL (not just anything: another app may use the same port)
@@ -116,8 +116,8 @@ open_window() {
   fi
   echo "clipmind is open. Closing its window stops it."
   "$b" "${args[@]}" >/dev/null 2>&1 || true
-  # the window is closed: stop everything
-  "$ROOT/stop.sh"
+  # the window is closed: stop everything (unless an update closed it: it starts clipmind again itself)
+  [ -f "$ROOT/data/.updating" ] || "$ROOT/stop.sh"
 }
 
 start_native() {
@@ -150,24 +150,28 @@ start_docker() {
   wait_up 120 || fail "The app did not answer at $URL. Logs: docker compose logs -f"
 }
 
-if [ "${1:-}" = "--shortcut" ]; then
-  install_shortcut force
-  exit 0
-fi
+main() {
+  if [ "${1:-}" = "--shortcut" ]; then
+    install_shortcut force
+    return 0
+  fi
+  case "$MODE" in
+    native|docker) ;;
+    *) fail "CLIPMIND_LAUNCH must be auto, native or docker (got '$MODE')." ;;
+  esac
+  pick_port
+  if ! up; then
+    "start_$MODE"
+  fi
+  install_shortcut
+  echo "clipmind is running at $URL ($MODE)"
+  # first run without keys: point the way (the page shows key status as "mistral":true/false)
+  if curl -sf "$URL/api/settings" | grep -q '"llm":false\|"assemblyai":false'; then
+    say "Add your API keys: Settings -> Speech & AI (free Mistral, or another AI provider, and AssemblyAI keys)."
+  fi
+  open_window
+}
 
-case "$MODE" in
-  native|docker) ;;
-  *) fail "CLIPMIND_LAUNCH must be auto, native or docker (got '$MODE')." ;;
-esac
-
-pick_port
-if ! up; then
-  "start_$MODE"
-fi
-install_shortcut
-echo "clipmind is running at $URL ($MODE)"
-# first run without keys: point the way (the page shows key status as "mistral":true/false)
-if curl -sf "$URL/api/settings" | grep -q '"llm":false\|"assemblyai":false'; then
-  say "Add your API keys: Settings -> Speech & AI (free Mistral, or another AI provider, and AssemblyAI keys)."
-fi
-open_window
+# all of it in one function called from one line: an update may replace this file while it waits for the
+# window, and bash reads a script as it goes; this way nothing more is read from the file
+main "$@"; exit $?

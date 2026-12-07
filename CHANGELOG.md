@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.5.0
+
+**New**
+- **Updates in one click.** Once a day clipmind checks GitHub for a newer version (it sends nothing about you; turn
+  it off under Settings → App) and says so at the top of the Clips page. **Update now** downloads it, checks its
+  checksum, keeps your clips, settings and keys, and opens clipmind again. If the new version doesn't start, the
+  old one is put back, and the page says what happened. It waits while a job is running.
+  - Linux package: the update runs `install.sh` from the new download for you.
+  - Windows: the launcher closes the window, downloads the new Docker image *before* changing anything, swaps
+    the files in place (no more copying the `data` folder) and opens clipmind again.
+  - Source checkouts and your own Docker setups get the notice with a link.
+
+**Fixed**
+- The app reported version 0.1.0 internally; it now reports its real version.
+
+**Note:** this is the last update you do by hand. Coming from 0.4.0 or older, update once the usual way.
+
 ## 0.4.0
 
 **New**

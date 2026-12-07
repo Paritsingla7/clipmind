@@ -48,6 +48,13 @@ clipmind opens in its own window and adds a **clipmind icon**: on Windows, to th
 
 **4. Start clipping:** paste a stream link on the Clips page and press **Clip it**. Clips appear as they're ready. Approve the good ones: each goes to `data/approved/` as an `.mp4` plus a `.json` file with its title, tags and transcript.
 
+**Updating.** clipmind checks for a new version once a day (nothing about you is sent) and says so at the top
+of the Clips page. From 0.5.0 on, **Update now** does the rest: it downloads the new version, checks it, keeps
+your clips, settings and keys, and opens clipmind again; if the new version won't start, the old one comes back.
+It waits while a job is running. Turn the check off under **Settings → App**. Coming from 0.4.0 or older, update
+by hand once: Linux, run `./install.sh` from the new download; Windows, unzip the new version and copy your old
+`data` folder into it.
+
 ## Features
 
 - **Live and finished streams.** A live job also clips the part that aired before you started it, up to 6 hours back.

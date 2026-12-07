@@ -9,6 +9,7 @@
 </head>
 <body>
 <header><h1>clip<b>mind</b></h1><nav><a href="/" class="on">Clips</a><a href="/settings">Settings</a></nav><span class="cfg" id="cfg"></span></header>
+<div id="update" hidden></div>
 <div id="notice"></div>
 <main>
   <aside>
@@ -163,6 +164,31 @@ async function postAct(pid, act) {
   try { await api(`/api/posts/${pid}/${act}`, {method:'POST'}); } catch (e) { alertless(e); }
   lastSig=''; loadClips();
 }
+// a newer clipmind: say so, and update in one click where this copy can do it itself (updates.py)
+async function checkUpdate() {
+  let u; try { u = await api('/api/update'); } catch (e) { return; }
+  const el = $('#update');
+  if (u.last_update && !u.last_update.ok && !u.newer) {
+    el.hidden = false; el.className = 'upd err';
+    el.innerHTML = `The update to ${esc(u.last_update.version)} didn't work, so clipmind went back to ${esc(u.current)}: ${esc(u.last_update.detail || '')}`;
+    return;
+  }
+  if (!u.newer || localStorage.getItem('clipmind.skip') === u.latest) { el.hidden = true; return; }
+  el.hidden = false; el.className = 'upd';
+  const how = u.pending ? '<b>Updating…</b> clipmind closes and opens again by itself.'
+    : u.can_install ? (u.busy ? `<button disabled>Update</button> <span class="dim">after the ${u.busy} running job${u.busy > 1 ? 's' : ''}</span>`
+                               : '<button class="primary" onclick="doUpdate(this)">Update now</button>')
+    : u.mode === 'manual' ? `<a href="${esc(u.page)}" target="_blank" rel="noopener">Download it</a> (or <code>git pull</code> in a source checkout)`
+    : `<a href="${esc(u.page)}" target="_blank" rel="noopener">Download it</a>`;
+  el.innerHTML = `<b>clipmind ${esc(u.latest)}</b> is out (you have ${esc(u.current)}).
+    <a href="${esc(u.page)}" target="_blank" rel="noopener">What's new</a> · ${how}
+    <button class="link" onclick="localStorage.setItem('clipmind.skip','${esc(u.latest)}'); $('#update').hidden = true">Not now</button>`;
+}
+async function doUpdate(b) {
+  b.disabled = true; b.textContent = 'Updating…';
+  try { const r = await api('/api/update/install', {method: 'POST'}); $('#update').innerHTML = `<b>Updating to ${esc(r.version)}…</b> ${esc(r.message)}. Your clips, settings and keys stay.`; }
+  catch (e) { $('#update').innerHTML += ` <span class="err">${esc(e.message)}</span>`; b.disabled = false; b.textContent = 'Update now'; }
+}
 async function rev(id, v, reason = '') { await api(`/api/clips/${id}/review`, {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({review: v, reason})}); lastSig=''; loadClips(); refresh(); }
 
 async function learning() {
@@ -195,6 +221,7 @@ function alertless(e) { $('#learn').insertAdjacentHTML('beforeend', `<div class=
                 !cfg.assemblyai && cfg.transcriber === 'assemblyai' && `No AssemblyAI key: speech-to-text falls back to local Whisper (slower). Free key: <a href="https://www.assemblyai.com/dashboard/api-keys" target="_blank" rel="noopener">assemblyai.com</a>. ${keys}`].filter(Boolean);
   $('#notice').innerHTML = warn.map(w => `<div class="notice">${w}</div>`).join('');
   refresh(); learning(); setInterval(refresh, 4000); setInterval(learning, 15000);
+  checkUpdate(); setInterval(checkUpdate, 6 * 3600 * 1000);
 })();
 </script>
 </body>

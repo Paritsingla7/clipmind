@@ -70,3 +70,9 @@ header nav a.on { color:var(--text); background:var(--panel); }
 .post a { color:var(--accent); }
 .post button { margin-left:6px; padding:2px 10px; }
 .post .err { color:var(--drop); }
+.upd { margin:10px 22px 0; padding:10px 14px; border:1px solid var(--accent); border-radius:10px; background:var(--panel); }
+.upd.err { border-color:var(--drop); color:var(--drop); }
+.upd a { color:var(--accent); }
+.upd button { margin-left:6px; padding:3px 12px; }
+.upd button.link { background:none; border:0; color:var(--dim); text-decoration:underline; cursor:pointer; }
+.upd .dim { color:var(--dim); }

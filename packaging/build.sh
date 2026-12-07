@@ -23,7 +23,7 @@ L="$WORK/clipmind-$VERSION-linux"
 mkdir -p "$L/data"
 cp -r "$TREE/src" "$TREE/docs" "$TREE/pyproject.toml" "$TREE/README.md" "$TREE/LICENSE" "$TREE/.env.example" \
       "$TREE/start.sh" "$TREE/stop.sh" "$L/"
-cp "$TREE/packaging/linux/install.sh" "$TREE/packaging/linux/uninstall.sh" "$L/"
+cp "$TREE/packaging/linux/install.sh" "$TREE/packaging/linux/uninstall.sh" "$TREE/packaging/linux/update.sh" "$L/"
 cp "$TREE/data/.gitkeep" "$L/data/"
 tar -C "$WORK" -czf "$OUT/clipmind-$VERSION-linux.tar.gz" "clipmind-$VERSION-linux"
 
@@ -31,12 +31,15 @@ tar -C "$WORK" -czf "$OUT/clipmind-$VERSION-linux.tar.gz" "clipmind-$VERSION-lin
 W="$WORK/clipmind-$VERSION-windows"
 mkdir -p "$W/launcher" "$W/data"
 cp "$TREE/start.bat" "$TREE/stop.bat" "$TREE/packaging/windows/README.txt" "$TREE/LICENSE" "$W/"
-cp "$TREE/launcher/make-shortcut.ps1" "$TREE/launcher/window.ps1" "$TREE/launcher/port.ps1" "$TREE/launcher/clipmind.ico" "$W/launcher/"
+cp "$TREE/launcher/make-shortcut.ps1" "$TREE/launcher/window.ps1" "$TREE/launcher/port.ps1" "$TREE/launcher/update.ps1" "$TREE/launcher/clipmind.ico" "$W/launcher/"
 cp "$TREE/data/.gitkeep" "$W/data/"
 # the compose file runs the published image instead of building from source, and only while the app is
 # open (no restart after a reboot: the app window starts and stops it)
 sed -e '/^ *build: \.$/d' -e "s|^\( *image:\).*|\1 $IMAGE:$VERSION|" \
-    -e 's|^\( *restart:\).*|\1 "no"|' "$TREE/docker-compose.yml" > "$W/docker-compose.yml"
+    -e 's|^\( *restart:\).*|\1 "no"|' \
+    -e 's|^\( *\)CLIPMIND_DATA_DIR: /data$|&\n\1CLIPMIND_PACKAGE: windows   # the app may ask the launcher to update it|' \
+    "$TREE/docker-compose.yml" > "$W/docker-compose.yml"
+grep -q "CLIPMIND_PACKAGE: windows" "$W/docker-compose.yml" || { echo "compose package marker failed"; exit 1; }
 grep -q "image: $IMAGE:$VERSION" "$W/docker-compose.yml" || { echo "compose image rewrite failed"; exit 1; }
 (cd "$WORK" && zip -qr "$OUT/clipmind-$VERSION-windows.zip" "clipmind-$VERSION-windows")
 

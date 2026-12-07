@@ -13,7 +13,7 @@ First time: **Settings → Speech & AI**, then paste your two free API keys: [Mi
 
 Optional: **Settings → Posting** posts approved clips to your own YouTube channel and Instagram account (one-time setup in the [README](https://github.com/Paritsingla7/clipmind#posting-to-youtube)).
 
-**Updating:**
+**Updating:** on 0.5.0 or newer, press **Update now** when clipmind says a new version is out. From 0.4.0 or older, once by hand:
 - **Linux:** run `./install.sh` from the new download. Your clips, settings and keys are kept.
 - **Windows:** unzip the new version and copy your old `data` folder into it.
 
