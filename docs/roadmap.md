@@ -37,11 +37,43 @@ Each step is its own branch, stacked on the one before, with tests and docs. Sta
 | 7 | **Watch channels**: a list of channels; when one goes live, a live job starts by itself | new | hands-off clipping | done |
 | 8 | Version 0.3.0, packages built and tested locally | — | — | done |
 
+## Part 2: posting and learning from views (planned 2026-12-07)
+
+Until now clipmind stopped at a ready-to-post folder. Part 2 posts approved clips itself and learns from how
+they actually do: views on YouTube and Instagram become labels for the scorer, next to Approve and Reject.
+
+| # | Step | What it does | Status |
+|---|---|---|---|
+| A | **YouTube upload** | Connect your own channel once (Google sign-in). Approved clips go into an upload queue: posted one by one with a daily limit and a gap between posts, as private, unlisted or public, with the publish kit's title, description and hashtags. Upload by hand per clip, or automatically on Approve. | planned |
+| B | **Stats** | Every few hours, read views, likes and comments of each posted clip; show them on the clip. | planned |
+| C | **Learn from views** | When a posted clip is a few days old, compare its views with your other posted clips. Above the middle counts as a win, below as a miss, and that teaches the scorer, the same way Approve and Reject do. Views matter more than your own taste once there are enough of them. | planned |
+| D | **Instagram Reels** | The same for Instagram: post as a Reel, read its views, learn from them. | planned |
+
+### What the platforms allow (checked against their live docs, 2026-12-07)
+
+- **YouTube:** uploads through the API cost 1 unit each in their own bucket, **100 uploads a day** per Google
+  project by default. Uploads from unaudited projects are **no longer forced private** (Google changed this in
+  November 2026). Reading stats costs 1 unit per 50 videos. A vertical clip under 3 minutes shows up as a Short.
+- **Each user brings their own Google project** (free): a "Desktop app" OAuth client, YouTube Data API enabled.
+  clipmind can't ship one shared login: Google requires an app review for that, and every user would share one
+  daily limit. The consent screen must be set to *In production*, or Google's sign-in expires after 7 days.
+- **Instagram:** only *Business* or *Creator* accounts linked to a Facebook Page, through the user's own Meta app.
+  Reels are uploaded straight from the computer (resumable upload: no public web address needed). Views come from
+  the media insights. Tokens last 60 days and must be renewed.
+
+### Choices
+
+- Nothing is posted unless you turn it on, and auto-posting is a separate switch. Default privacy is *private*,
+  so a first try can't surprise you.
+- The queue spreads posts out (a daily limit and a minimum gap), because dumping 20 Shorts at once hurts reach.
+- A clip is never posted twice to the same platform; unapproving a clip doesn't delete the posted video.
+- Views are judged against *your own* posted clips of the same platform and age, not an absolute number, so a
+  small channel can learn as well as a big one.
+
 ## Ideas for later
 
 Written down so they are not lost; none are being built yet.
 
-- **Learn from real views.** Read the public view counts of posted clips and teach the scorer what performs, not only what was approved.
 - **Copyright music warning.** Flag, mute or duck in-game radio and background music that triggers Content ID.
 - **Don't cut the punchline.** Extend the end until the laugh or reaction dies down.
 - **Reaction zoom.** A short punch-in on the facecam at the peak.
