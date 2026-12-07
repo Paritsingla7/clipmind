@@ -62,7 +62,9 @@ make_release() {  # version [break]: the same package under another version numb
 version_now() { curl -sf "$URL/api/update" | python3 -c 'import json,sys; print(json.load(sys.stdin)["current"])' 2>/dev/null || true; }
 update_to() {  # version: press "Update now", then wait for that version to answer
   curl -sf -X POST "$URL/api/update/install" > /dev/null
-  for _ in $(seq 150); do [ "$(version_now)" = "$1" ] && return 0; sleep 2; done
+  local r="$CLIPMIND_HOME/data/.update/result.json"
+  # the new version answers first; the updater writes its result right after
+  for _ in $(seq 150); do [ "$(version_now)" = "$1" ] && [ -f "$r" ] && return 0; sleep 2; done
   echo "never came back as $1"; cat "$CLIPMIND_HOME/data/.update/update.log"; return 1
 }
 (cd "$REL" && exec python3 -m http.server "$UP" --bind 127.0.0.1 >/dev/null 2>&1) & FAKE=$!
