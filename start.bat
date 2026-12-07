@@ -8,6 +8,10 @@ setlocal
 title clipmind
 cd /d "%~dp0"
 
+rem an update the app asked for (data\.update-to) is applied first. update.ps1 replaces this file, so this
+rem exits on the same line that hands over (cmd reads a batch file as it goes)
+if exist "%~dp0data\.update-to" goto applyUpdate
+
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0launcher\port.ps1" -Root "%~dp0." -Forced "%CLIPMIND_HOST_PORT%"
 set "PORTCODE=%errorlevel%"
 if "%PORTCODE%"=="2" (
@@ -88,10 +92,24 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0launcher\window.ps1" -
 if not errorlevel 1 goto alreadyOpen
 if not "%CLIPMIND_KEEP_RUNNING%"=="" goto alreadyOpen
 echo Closing the clipmind window stops clipmind. You can minimise this window.
-start "" /wait "%EDGE%" --app="%URL%" --user-data-dir="%PROFILE%" --no-first-run --no-default-browser-check
+start "" "%EDGE%" --app="%URL%" --user-data-dir="%PROFILE%" --no-first-run --no-default-browser-check
+timeout /t 5 /nobreak >nul
+rem watch the window: closed = stop clipmind; an update asked for in the app = close it and update
+:watch
+if exist "%~dp0data\.update-to" goto updateNow
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0launcher\window.ps1" -Action isopen -Root "%~dp0." >nul 2>nul
+if errorlevel 1 goto windowClosed
+timeout /t 3 /nobreak >nul
+goto watch
+:windowClosed
 echo The clipmind window was closed: stopping clipmind...
 call "%~dp0stop.bat" nopause
 exit /b 0
+:updateNow
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0launcher\window.ps1" -Action close -Root "%~dp0." >nul 2>nul
+:applyUpdate
+echo Updating clipmind. It opens again by itself when it is done.
+start "clipmind update" /min powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0launcher\update.ps1" -Root "%~dp0." & exit /b 0
 :alreadyOpen
 start "" "%EDGE%" --app="%URL%" --user-data-dir="%PROFILE%" --no-first-run --no-default-browser-check
 exit /b 0
