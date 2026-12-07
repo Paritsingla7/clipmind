@@ -20,8 +20,10 @@ from typing import Any, Protocol
 
 from . import publish
 from .config import Settings
+from .instagram import Instagram
+from .post_errors import PostError
 from .store import Store
-from .youtube import PostError, YouTube
+from .youtube import YouTube
 
 __all__ = ["Platform", "PostError", "Poster"]
 
@@ -38,6 +40,7 @@ class Platform(Protocol):
     label: str
 
     def enabled(self) -> bool: ...
+    def auto(self) -> bool: ...
     def connected(self) -> bool: ...
     def status(self) -> dict[str, Any]: ...
     def upload(self, video: Path, meta: dict[str, Any], thumb: Path | None = None) -> tuple[str, str]: ...
@@ -50,7 +53,7 @@ class Poster:
         self._settings = settings
         self.store = store
         self.platforms: dict[str, Platform] = platforms if platforms is not None else {
-            "youtube": YouTube(settings)}
+            "youtube": YouTube(settings), "instagram": Instagram(settings)}
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self._lock = threading.Lock()

@@ -27,6 +27,9 @@ from urllib.parse import urlencode
 import httpx
 
 from .config import Settings
+from .post_errors import PostError
+
+__all__ = ["NotConnected", "PostError", "YouTube"]
 
 log = logging.getLogger(__name__)
 
@@ -39,15 +42,6 @@ UPLOAD_API = "https://www.googleapis.com/upload/youtube/v3"
 SCOPES = "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly"
 CALLBACK = "/api/youtube/callback"
 SIGN_IN_TTL_S = 600
-
-
-class PostError(Exception):
-    """A post failed. retry: worth trying again later (quota, network); otherwise the post is marked failed."""
-
-    def __init__(self, message: str, retry: bool = False, wait_s: float = 900):
-        super().__init__(message)
-        self.retry = retry
-        self.wait_s = wait_s
 
 
 class NotConnected(PostError):
@@ -122,6 +116,9 @@ class YouTube:
 
     def enabled(self) -> bool:
         return self._settings().posting.youtube
+
+    def auto(self) -> bool:
+        return self._settings().posting.youtube_auto
 
     def connected(self) -> bool:
         return bool(self._token().get("refresh_token"))

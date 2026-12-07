@@ -48,8 +48,8 @@ GROUP_HELP: dict[str, str] = {
     "titles": "Searchable YouTube titles for kept clips.",
     "detect": "How loud reactions, chat spikes and 'most replayed' peaks are turned into candidate moments.",
     "publish": "What every approved clip comes with in the data/approved folder.",
-    "posting": "Post approved clips to your own YouTube channel, and read how they do. Setup: README, "
-               "'Posting to YouTube'.",
+    "posting": "Post approved clips to your own YouTube channel and Instagram account, and read how they do. "
+               "Setup: README, 'Posting to YouTube' and 'Posting to Instagram'.",
     "learning": "How your Approve / Reject verdicts tune the scoring over time.",
     "live": "Recording live streams, and clipping the part that aired before you started.",
     "ai": "API keys, speech-to-text and the AI judge.",
@@ -300,10 +300,17 @@ class PostingSettings(BaseModel):
     privacy: Literal["private", "unlisted", "public"] = opt(
         "private", "Visibility", "How posted clips start out on YouTube. Private first is a safe way to check a few; "
         "you can change each one on YouTube later.", group="posting")
-    per_day: int = opt(6, "Posts per day", "At most this many in any 24 hours; the rest wait in the queue. YouTube "
-                       "allows 100 uploads a day per Google project.", group="posting", ge=1, le=100)
+    per_day: int = opt(6, "Posts per day", "At most this many per platform in any 24 hours; the rest wait in the "
+                       "queue. YouTube allows 100 uploads a day per Google project, Instagram 50 posts.",
+                       group="posting", ge=1, le=50)
     gap_min: int = opt(60, "Minutes between posts", "Spreads posts out: a burst of Shorts at once reaches fewer "
                        "people.", group="posting", unit="min", ge=0, le=1440)
+    instagram: bool = opt(False, "Post to Instagram", "Lets clipmind post approved clips as Reels to the Instagram "
+                          "account below.", group="posting")
+    instagram_auto: bool = opt(False, "Post to Instagram when I approve", "Every clip you approve joins the "
+                               "Instagram queue by itself.", group="posting")
+    graph_version: str = opt("v27.0", "Meta Graph API version", "Instagram's API version. Change it only when Meta "
+                             "retires this one.", group="posting", advanced=True, pattern=r"^v\d{2,3}\.\d$")
     category: str = opt("20", "YouTube category", "Category number (20 = Gaming, 24 = Entertainment, 23 = Comedy).",
                         group="posting", advanced=True, pattern=r"^\d{1,3}$")
     stats_every_h: int = opt(6, "Check stats every", "How often the views, likes and comments of clips posted in "
@@ -453,6 +460,12 @@ class Settings(BaseSettings):
                                  group="posting", max_length=200)
     youtube_client_secret: str = opt("", "Google client secret", "The secret of that same OAuth client.",
                                      group="posting", secret=True, validation_alias="YOUTUBE_CLIENT_SECRET")
+    instagram_user_id: str = opt("", "Instagram account ID", "The numeric ID of your Instagram Business or Creator "
+                                 "account. README, 'Posting to Instagram'.", group="posting",
+                                 pattern=r"^\d*$", max_length=40)
+    instagram_access_token: str = opt("", "Instagram access token", "A long-lived access token from your Meta app "
+                                      "(Facebook Login). It lasts about 60 days; paste a new one when it expires.",
+                                      group="posting", secret=True, validation_alias="INSTAGRAM_ACCESS_TOKEN")
     mistral_base_url: str = opt("https://api.mistral.ai/v1", "Mistral API address", "Change only for a proxy or "
                                 "a compatible endpoint.", group="ai", advanced=True, pattern=r"^https?://")
     transcriber: Literal["assemblyai", "whisper"] = opt(

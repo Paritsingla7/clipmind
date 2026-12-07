@@ -188,6 +188,42 @@ your own daily limit (100 a day) and nobody else's.
 
 Then turn on **Post to YouTube**. Each clip shows where it went, with its views, likes and comments.
 
+## Posting to Instagram
+
+The same queue posts approved clips as **Reels**: press **Post to Instagram** on a clip, or turn on **Post to
+Instagram when I approve**. The caption is the clip's description (title, credit to the streamer, hashtags).
+Instagram allows 50 posts through the API in 24 hours; *Posts per day* counts per platform.
+
+Instagram only allows this for a **Business or Creator** account linked to a **Facebook Page**, through your own
+Meta app. One-time setup:
+
+1. In the Instagram app, switch to a professional account (Business or Creator) and link it to a Facebook Page
+   you manage.
+2. At [developers.facebook.com](https://developers.facebook.com/apps/), create an app (type *Business*) and add
+   **Instagram** with **Facebook Login for Business**. While the app is in development mode it works for accounts
+   that have a role on the app, which includes you.
+3. In the [Graph API Explorer](https://developers.facebook.com/tools/explorer/), pick your app and add the
+   permissions `instagram_basic`, `instagram_content_publish`, `instagram_manage_insights`, `pages_show_list` and
+   `pages_read_engagement`, then **Generate Access Token** and allow it.
+4. Make it long-lived: open the token in the
+   [Access Token Debugger](https://developers.facebook.com/tools/debug/accesstoken/) and press **Extend Access
+   Token**. It lasts about 60 days; clipmind tells you on the clip and in Settings when it needs a new one.
+5. Find your account ID: in the Explorer, run `me/accounts?fields=instagram_business_account` and copy the
+   `instagram_business_account` `id`.
+6. In clipmind: **Settings → Posting**, paste the account ID and the token, press **Test key** (it shows your
+   @name), then turn on **Post to Instagram**.
+
+Clipmind uploads the video straight from your computer (no public web address needed); Instagram processes it for
+up to a few minutes before it is published. Views come from Instagram's insights, which can lag up to 48 hours.
+
+## Learning from views
+
+Once enough posted clips are a few days old (Settings → *Learning from reviews*: 8 clips at 3 days, by default),
+their views teach the scorer too. Each clip is ranked against your other posted clips of the same age on the same
+platform: the bottom third counts as a miss, the rest as a win. On those clips this wins over your Approve, because
+the score is meant to predict what strangers watch. The Learning panel shows how many labels came from views.
+Details: [docs/feedback-loop.md](docs/feedback-loop.md).
+
 ## Settings
 
 Everything a user would change is on the **Settings** page (link in the header, or `/settings`):

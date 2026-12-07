@@ -311,6 +311,14 @@ async function drawPosting(after) {
     box.innerHTML = `<b>YouTube:</b> add your Google client ID and secret below, save, then connect.
       <a href="https://github.com/Paritsingla7/clipmind#posting-to-youtube" target="_blank" rel="noopener">How to get them (5 minutes, free)</a>`;
   }
+  const ig = st.platforms.instagram, line = document.createElement('div');
+  line.innerHTML = ig.connected
+    ? `<b>Instagram:</b> ${esc(ig.account)} · ${ig.queued} queued, ${ig.posted_24h}/${st.per_day} posted in the last 24 h${ig.failed ? `, ${ig.failed} failed` : ''}
+       ${ig.enabled ? '' : ' · <span class="err">posting is off (turn on "Post to Instagram")</span>'}
+       ${ig.last_error ? `<div class="err">${esc(ig.last_error)}</div>` : ''}`
+    : `<b>Instagram:</b> add your account ID and access token below (<b>Test key</b> checks them).
+       <a href="https://github.com/Paritsingla7/clipmind#posting-to-instagram" target="_blank" rel="noopener">How to get them</a>`;
+  box.append(line);
 }
 
 // the Google sign-in comes back here with its result

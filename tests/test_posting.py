@@ -12,6 +12,7 @@ import pytest
 
 from clipmind import posting
 from clipmind.config import Settings
+from clipmind.instagram import Instagram
 from clipmind.models import Candidate, Word
 from clipmind.store import Store
 from clipmind.youtube import PostError, YouTube, clean_tags, clean_title
@@ -47,6 +48,9 @@ class FakePlatform:
 
     def enabled(self):
         return self.on
+
+    def auto(self):
+        return True
 
     def connected(self):
         return self.conn
@@ -295,3 +299,76 @@ def test_a_new_age_mark_tells_the_learner(tmp_path):
     assert called == []
     p.refresh_stats(now=post["posted_at"] + 1.1 * 86400)
     assert called == [1]
+
+
+# ------------------------------------------------------------------ Instagram against a fake Meta
+
+
+class FakeMeta:
+    def __init__(self, processing=("IN_PROGRESS", "FINISHED"), views_ok=True):
+        self.calls, self.processing, self.views_ok, self.uploaded = [], list(processing), views_ok, None
+
+    def __call__(self, req: httpx.Request) -> httpx.Response:
+        url, body = str(req.url), req.content.decode(errors="replace")
+        self.calls.append((req.method, url))
+        if req.method == "POST" and url.endswith("/1784/media"):
+            assert "media_type=REELS" in body and "upload_type=resumable" in body and "Clipped+from" in body
+            return httpx.Response(200, json={"id": "c9", "uri": "https://rupload.facebook.com/ig-api-upload/v27.0/c9"})
+        if url.startswith("https://rupload.facebook.com/"):
+            assert req.headers["authorization"] == "OAuth tok" and req.headers["offset"] == "0"
+            assert req.headers["file_size"] == "1000" and len(req.content) == 1000
+            return httpx.Response(200, json={"success": True})
+        if "/c9?" in url:
+            return httpx.Response(200, json={"status_code": self.processing.pop(0)})
+        if url.endswith("/media_publish"):
+            assert "creation_id=c9" in body
+            return httpx.Response(200, json={"id": "m1"})
+        if "/m1?" in url and "permalink" in url:
+            return httpx.Response(200, json={"permalink": "https://www.instagram.com/reel/XYZ/"})
+        if "/m1/insights" in url:
+            if "views" in url and not self.views_ok:
+                return httpx.Response(400, json={"error": {"code": 100, "message": "metric not supported"}})
+            first = "views" if "views" in url else "reach"
+            return httpx.Response(200, json={"data": [
+                {"name": first, "values": [{"value": 4200}]}, {"name": "likes", "total_value": {"value": 300}},
+                {"name": "comments", "values": [{"value": 12}]}]})
+        if "/1784?" in url:
+            return httpx.Response(200, json={"username": "myclips"})
+        return httpx.Response(404, json={"error": {"code": 100, "message": "unknown"}})
+
+
+def instagram(tmp_path, meta):
+    s = settings(tmp_path, instagram=True)
+    s = s.model_copy(update={"instagram_user_id": "1784", "instagram_access_token": "tok"})
+    return Instagram(lambda: s, httpx.Client(transport=httpx.MockTransport(meta)), sleep=lambda _: None)
+
+
+def test_instagram_posts_a_reel_from_a_local_file(tmp_path):
+    meta = FakeMeta()
+    ig = instagram(tmp_path, meta)
+    video = tmp_path / "c.mp4"
+    video.write_bytes(b"\x00" * 1000)
+    assert ig.connected() and ig.check() == "myclips"
+    mid, url = ig.upload(video, {"title": "t", "description": "Carry\n\nClipped from CarryisLive's stream"})
+    assert (mid, url) == ("m1", "https://www.instagram.com/reel/XYZ/")
+    assert ig.stats(["m1"]) == {"m1": {"views": 4200, "likes": 300, "comments": 12, "shares": 0, "saved": 0}}
+
+
+def test_instagram_falls_back_to_reach_and_reports_processing_errors(tmp_path):
+    meta = FakeMeta(processing=["ERROR"], views_ok=False)
+    ig = instagram(tmp_path, meta)
+    assert ig.stats(["m1"])["m1"]["views"] == 4200                   # reach stands in for views
+    video = tmp_path / "c.mp4"
+    video.write_bytes(b"\x00" * 1000)
+    with pytest.raises(PostError, match="could not process") as e:
+        ig.upload(video, {"description": "Clipped from x"})
+    assert not e.value.retry
+
+
+def test_an_expired_instagram_token_waits_for_a_new_one(tmp_path):
+    def expired(req):
+        return httpx.Response(400, json={"error": {"code": 190, "message": "Error validating access token"}})
+    ig = instagram(tmp_path, expired)
+    with pytest.raises(PostError, match="expired") as e:
+        ig.check()
+    assert e.value.retry

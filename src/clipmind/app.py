@@ -243,11 +243,13 @@ def review(cid: str, body: Review) -> dict:
     _export(cid)
     if body.review != "approved":
         poster.unqueue_clip(cid)
-    elif cfg().posting.youtube and cfg().posting.youtube_auto:
-        try:
-            poster.queue(cid, "youtube")
-        except ValueError as e:  # e.g. not connected: the review is saved either way
-            log.info("not queued for YouTube: %s", e)
+    else:
+        for name, p in poster.platforms.items():
+            if p.enabled() and p.auto():
+                try:
+                    poster.queue(cid, name)
+                except ValueError as e:  # e.g. not connected: the review is saved either way
+                    log.info("not queued for %s: %s", p.label, e)
     return {"ok": True}
 
 
