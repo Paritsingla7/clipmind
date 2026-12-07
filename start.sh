@@ -11,12 +11,15 @@
 #
 # On Linux it also adds clipmind (with its icon) to your app launcher; CLIPMIND_NO_SHORTCUT=1 skips that.
 # ./start.sh --shortcut only (re)writes that launcher entry. CLIPMIND_NO_WINDOW=1 starts it without a window
-# (servers, tests). Other port: CLIPMIND_HOST_PORT. Stop: ./stop.sh
+# (servers, tests). Stop: ./stop.sh
+# Port: 8765, or the next free one if another app has it (remembered in data/.port). CLIPMIND_HOST_PORT=N
+# forces a port.
 set -euo pipefail
 cd "$(dirname "$0")"
 ROOT="$(pwd)"
 ICON="$ROOT/src/clipmind/web/icon.png"
-PORT="${CLIPMIND_HOST_PORT:-8765}"
+PORT_FILE="$ROOT/data/.port"
+PORT="${CLIPMIND_HOST_PORT:-$(cat "$PORT_FILE" 2>/dev/null || echo 8765)}"
 URL="http://127.0.0.1:${PORT}"
 MODE="${CLIPMIND_LAUNCH:-auto}"
 if [ "$MODE" = "auto" ]; then
@@ -29,7 +32,28 @@ say() {
   if command -v notify-send >/dev/null 2>&1; then notify-send -i "$ICON" "clipmind" "$1" || true; fi
 }
 fail() { say "$1"; exit 1; }
-up() { curl -sf -o /dev/null "$URL"; }
+# clipmind is answering at $URL (not just anything: another app may use the same port)
+up() { curl -sf "$URL/api/settings" 2>/dev/null | grep -q '"threshold"'; }
+# something is listening on port $1
+taken() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
+
+# another app has the port: use the next free one and remember it (a port set with CLIPMIND_HOST_PORT is kept)
+pick_port() {
+  up && return 0
+  taken "$PORT" || return 0
+  [ -n "${CLIPMIND_HOST_PORT:-}" ] && fail "Port $PORT is used by another app. Choose another: CLIPMIND_HOST_PORT=8766 ./start.sh"
+  local p
+  for p in $(seq 8765 8799); do
+    PORT=$p URL="http://127.0.0.1:$p"
+    up && { echo "$p" > "$PORT_FILE"; return 0; }   # clipmind already runs there
+    if ! taken "$p"; then
+      mkdir -p "$ROOT/data"; echo "$p" > "$PORT_FILE"
+      say "Another app uses clipmind's usual port, so clipmind uses port $p."
+      return 0
+    fi
+  done
+  fail "No free port between 8765 and 8799. Close another app, or choose one: CLIPMIND_HOST_PORT=N ./start.sh"
+}
 
 wait_up() {
   for _ in $(seq "$1"); do up && return 0; sleep 1; done
@@ -121,6 +145,7 @@ start_docker() {
   # files the app writes into ./data belong to you, not root
   export CLIPMIND_UID="${CLIPMIND_UID:-$(id -u)}" CLIPMIND_GID="${CLIPMIND_GID:-$(id -g)}"
   say "Starting clipmind (the first time takes a few minutes)..."
+  export CLIPMIND_HOST_PORT="$PORT"
   docker compose up -d --build || fail "Starting failed. Run ./start.sh in a terminal to see why."
   wait_up 120 || fail "The app did not answer at $URL. Logs: docker compose logs -f"
 }
@@ -135,6 +160,7 @@ case "$MODE" in
   *) fail "CLIPMIND_LAUNCH must be auto, native or docker (got '$MODE')." ;;
 esac
 
+pick_port
 if ! up; then
   "start_$MODE"
 fi
