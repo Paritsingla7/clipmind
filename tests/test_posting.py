@@ -281,3 +281,17 @@ def test_stats_are_read_back_and_kept_at_fixed_ages(tmp_path):
     p.refresh_stats(now=post["posted_at"] + 10 * day)            # deleted on the platform
     assert store.get_post(post["id"])["stats"]["missing"] is True
     assert p.refresh_stats(now=post["posted_at"] + 31 * day) == 0  # only the last 30 days are checked
+
+
+def test_a_new_age_mark_tells_the_learner(tmp_path):
+    called = []
+    s = settings(tmp_path)
+    store = Store(tmp_path / "db.sqlite")
+    p = posting.Poster(lambda: s, store, {"fake": FakePlatform()}, on_new_views=lambda: called.append(1))
+    cid, _ = approved_clip(store, tmp_path)
+    p.queue(cid, "fake")
+    post = p.post_one("fake")
+    p.refresh_stats(now=post["posted_at"] + 0.5 * 86400)
+    assert called == []
+    p.refresh_stats(now=post["posted_at"] + 1.1 * 86400)
+    assert called == [1]

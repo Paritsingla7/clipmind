@@ -353,6 +353,16 @@ class FeedbackSettings(BaseModel):
     learn_reasons: list[str] = opt(["", "boring", "needs_context"], "Reject reasons to learn from",
                                    "Rejections with these reasons teach the scorer. Render problems (bad cut, bad "
                                    "captions) say nothing about the moment.", group="learning", choices=REASONS)
+    learn_from_views: bool = opt(True, "Learn from views", "Once enough posted clips are old enough, how they did "
+                                 "teaches the scorer, and wins over your own verdict on those clips. Each clip is "
+                                 "compared with your other posted clips at the same age.", group="learning")
+    views_age_days: Literal[1, 3, 7] = opt(3, "Judge views at", "Views are compared at this age. Later is surer, "
+                                           "earlier learns sooner.", group="learning", unit="days")
+    views_min_posts: int = opt(8, "Posted clips needed", "Clips of that age needed on a platform before its views "
+                               "count.", group="learning", advanced=True, ge=3, le=200)
+    views_miss_pct: int = opt(33, "Counts as a miss below", "A posted clip with fewer views than this share of your "
+                              "other posted clips teaches 'not worth it'; the rest teach 'worth it'.",
+                              group="learning", advanced=True, unit="%", ge=10, le=90)
 
 
 class LiveSettings(BaseModel):

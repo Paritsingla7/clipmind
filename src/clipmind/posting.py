@@ -46,7 +46,7 @@ class Platform(Protocol):
 
 class Poster:
     def __init__(self, settings: Callable[[], Settings], store: Store,
-                 platforms: dict[str, Platform] | None = None):
+                 platforms: dict[str, Platform] | None = None, on_new_views: Callable[[], None] | None = None):
         self._settings = settings
         self.store = store
         self.platforms: dict[str, Platform] = platforms if platforms is not None else {
@@ -56,6 +56,7 @@ class Poster:
         self._lock = threading.Lock()
         self.last_stats = 0.0
         self.last_error: dict[str, str] = {}
+        self._on_new_views = on_new_views  # a clip reached an age mark: the learner may retrain
 
     # ---- the queue
     def queue(self, clip_id: str, platform: str) -> dict[str, Any]:
@@ -156,6 +157,7 @@ class Poster:
         now = time.time() if now is None else now
         self.last_stats = now
         n = 0
+        new_marks = False
         for name, p in self.platforms.items():
             if not p.connected():
                 continue
@@ -180,8 +182,14 @@ class Poster:
                     for d in AGE_MARKS:  # first reading at or past each age (later readings don't overwrite it)
                         if age_d >= d and str(d) not in marks and age_d < d * 1.5 + 0.5:
                             marks[str(d)] = st["views"]
+                            new_marks = True
                 self.store.update_post(x["id"], stats=st, stats_at=now)
                 n += 1
+        if new_marks and self._on_new_views:
+            try:
+                self._on_new_views()
+            except Exception:
+                log.exception("learning from new views failed")
         return n
 
     # ---- the thread

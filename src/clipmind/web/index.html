@@ -170,7 +170,7 @@ async function learning() {
   const when = t => new Date(t * 1000).toLocaleString([], {month:'short', day:'numeric', hour:'2-digit', minute:'2-digit'});
   const m = L.active_metrics;
   $('#learn').innerHTML = `<h3>Learning from your reviews</h3>
-    <div>${L.labels} usable verdicts (${L.approved} approved, ${L.rejected} rejected)</div>
+    <div>${L.labels} usable labels (${L.approved} worth it, ${L.rejected} not)${L.from_views ? `<br>${L.from_views} of them from real views: ${L.views_wins} did well, ${L.from_views - L.views_wins} missed` : ''}</div>
     <div>scoring with: <b style="color:var(--accent)">${L.active_version ? 'learned model v' + L.active_version : 'plain rule'}</b></div>
     ${m ? `<div>on held-out reviews: AUC ${m.learned.auc} vs rule ${m.rule.auc}</div>` : ''}
     ${L.labels_needed ? `<div>${L.labels_needed} more verdicts (with a mix of approve and reject) before it can learn</div>` : ''}

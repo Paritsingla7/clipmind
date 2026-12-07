@@ -47,7 +47,7 @@ for _j in store.list_jobs():  # threads do not survive a restart
     if _j["status"] in ("queued", "running"):
         store.update_job(_j["id"], status="interrupted", message="server restarted while this was running")
 watcher = watch.Watcher(cfg, store, manager.start)
-poster = posting.Poster(cfg, store)
+poster = posting.Poster(cfg, store, on_new_views=learner.notify)
 app = FastAPI(title="clipmind", on_startup=[watcher.run, poster.run], on_shutdown=[watcher.stop, poster.stop])
 
 

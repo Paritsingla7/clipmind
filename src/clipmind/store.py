@@ -133,13 +133,18 @@ class Store:
                              (clip_id, review, reason, source, time.time()))
             self._db.commit()
 
-    def labeled_clips(self) -> list[dict[str, Any]]:
-        """Every approved/rejected clip with its job's channel, newest review first."""
+    def labeled_clips(self, ids: list[str] | None = None) -> list[dict[str, Any]]:
+        """Every approved/rejected clip with its job's channel, newest review first.
+        With ids: exactly those clips, whatever their review (labels from views)."""
+        where = ("c.id IN (" + ",".join("?" * len(ids)) + ")") if ids is not None else \
+            "c.review IN ('approved','rejected')"
+        if ids == []:
+            return []
         rows = self._all(
             "SELECT c.*, j.channel AS channel, "
             "(SELECT MAX(created) FROM feedback f WHERE f.clip_id=c.id) AS reviewed_at "
-            "FROM clips c LEFT JOIN jobs j ON j.id=c.job_id WHERE c.review IN ('approved','rejected') "
-            "ORDER BY reviewed_at DESC")
+            f"FROM clips c LEFT JOIN jobs j ON j.id=c.job_id WHERE {where} "
+            "ORDER BY reviewed_at DESC", tuple(ids or ()))
         for r in rows:
             r["tags"] = json.loads(r["tags"] or "[]")
             r["data"] = json.loads(r["data"] or "{}")
