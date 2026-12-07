@@ -76,6 +76,19 @@ def thumbnail(clip: Path, out: Path, at_s: float) -> bool:
     return r.returncode == 0 and out.exists()
 
 
+def kit_meta(clip: dict[str, Any], job: dict[str, Any], cfg: PublishSettings) -> dict[str, Any]:
+    """Everything known about one clip, with its description: the hand-off JSON and what a post uses."""
+    data = clip["data"] if isinstance(clip["data"], dict) else json.loads(clip["data"] or "{}")
+    tags = clip["tags"] if isinstance(clip["tags"], list) else json.loads(clip["tags"] or "[]")
+    meta = {"title": clip["title"], "hook": data.get("hook"), "title_options": data.get("title_options") or [],
+            "tags": tags, "score": clip["final_score"], "reason": clip["reason"], "language": clip["language"],
+            "source_url": job.get("url"), "source_title": job.get("title"), "channel": job.get("channel"),
+            "source_start_s": clip["start_s"], "source_end_s": clip["end_s"], "transcript": clip["transcript"]}
+    meta["description"] = description(meta, cfg)
+    meta["hashtags"] = hashtags(tags, cfg.hashtags)
+    return meta
+
+
 def export(clip: dict[str, Any], job: dict[str, Any], out: Path, cfg: PublishSettings) -> None:
     """Write (approved) or remove (anything else) one clip's files in the hand-off folder."""
     stem = f"{clip['job_id']}_{clip['id']}"
@@ -88,13 +101,10 @@ def export(clip: dict[str, Any], job: dict[str, Any], out: Path, cfg: PublishSet
     if not (out / f"{stem}.mp4").exists():
         shutil.copy2(src, out / f"{stem}.mp4")
     data = clip["data"] if isinstance(clip["data"], dict) else json.loads(clip["data"] or "{}")
-    tags = clip["tags"] if isinstance(clip["tags"], list) else json.loads(clip["tags"] or "[]")
-    meta = {"title": clip["title"], "hook": data.get("hook"), "title_options": data.get("title_options") or [],
-            "tags": tags, "score": clip["final_score"], "reason": clip["reason"], "language": clip["language"],
-            "source_url": job.get("url"), "source_title": job.get("title"), "channel": job.get("channel"),
-            "source_start_s": clip["start_s"], "source_end_s": clip["end_s"], "transcript": clip["transcript"]}
-    if cfg.description:
-        meta["description"] = description(meta, cfg)
+    meta = kit_meta(clip, job, cfg)
+    if not cfg.description:
+        meta.pop("description")
+    else:
         (out / f"{stem}.txt").write_text(meta["description"], encoding="utf-8")
     if cfg.srt:
         words = [Word(w["start"], w["end"], w["text"]) for w in data.get("words") or []]

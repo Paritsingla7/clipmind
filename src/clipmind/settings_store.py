@@ -30,7 +30,7 @@ from .config import ENV_FILES, GROUP_HELP, GROUPS, IN_DOCKER, KEYS_FILE, Setting
 log = logging.getLogger(__name__)
 
 SECRETS = {"mistral_api_key": "MISTRAL_API_KEY", "llm_api_key": "LLM_API_KEY",
-           "assemblyai_api_key": "ASSEMBLYAI_API_KEY"}
+           "assemblyai_api_key": "ASSEMBLYAI_API_KEY", "youtube_client_secret": "YOUTUBE_CLIENT_SECRET"}
 FILE_VERSION = 1
 
 
@@ -162,6 +162,8 @@ def test_key(field: str, key: str, s: Settings) -> dict[str, Any]:
     """One cheap authenticated request. The key itself is never logged or returned."""
     if not key and not (field == "llm_api_key" and s.llm_provider == "ollama"):
         return {"ok": False, "message": "no key set"}
+    if field == "youtube_client_secret":  # only a full sign-in can check it
+        return {"ok": True, "message": "saved: Connect YouTube checks it"}
     try:
         if field in ("mistral_api_key", "llm_api_key"):
             from .providers import PROVIDERS, resolve

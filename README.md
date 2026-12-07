@@ -164,7 +164,29 @@ Clicking **Approve** puts everything an upload needs into `data/approved/`:
 | `.jpg` | a thumbnail from the peak of the clip |
 | `.json` | everything else: hook, alternative titles, tags, score, transcript, source |
 
-If you later switch the title, the files are updated too; un-approving removes them. Each extra file can be turned off under **Settings → Publishing**. Uploading is out of scope here: that folder is the hand-off to the upload side.
+If you later switch the title, the files are updated too; un-approving removes them. Each extra file can be turned off under **Settings → Publishing**. That folder is also the hand-off if you upload by hand or with another tool.
+
+## Posting to YouTube
+
+clipmind can post approved clips to your own channel: press **Post to YouTube** on a clip, or turn on
+**Post when I approve**. Posts go out one at a time, at most *Posts per day* in 24 hours and *Minutes between posts*
+apart; the rest wait in the queue. They start as **private** unless you choose unlisted or public. A clip is never
+posted twice, and un-approving a queued clip takes it out of the queue (a posted video stays up).
+
+**One-time setup (about 5 minutes, free).** Uploading needs your own Google project, so the uploads count against
+your own daily limit (100 a day) and nobody else's.
+
+1. Open [console.cloud.google.com](https://console.cloud.google.com/), create a project (any name).
+2. **APIs & Services → Library**: enable **YouTube Data API v3**.
+3. **APIs & Services → OAuth consent screen** (Google Auth Platform): app name *clipmind*, your email, audience
+   **External**, and add yourself as a test user. Then set the publishing status to **In production**. Otherwise
+   Google ends the sign-in after 7 days. Google warns that the app is unverified when you sign in: that is your
+   own app, so choose *Advanced → Go to clipmind*.
+4. **Credentials → Create credentials → OAuth client ID**, type **Desktop app**. Copy the client ID and secret.
+5. In clipmind: **Settings → Posting**, paste both, save, then press **Connect YouTube**, pick your channel and allow
+   it. Your sign-in is kept in `data/.youtube.json`, readable only by you. **Disconnect** removes it and revokes it.
+
+Then turn on **Post to YouTube**. Each clip shows where it went, with its views, likes and comments.
 
 ## Settings
 

@@ -26,6 +26,12 @@ CREATE TABLE IF NOT EXISTS feedback (
   source TEXT DEFAULT 'review', created REAL
 );
 CREATE INDEX IF NOT EXISTS idx_feedback_clip ON feedback(clip_id);
+CREATE TABLE IF NOT EXISTS posts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, clip_id TEXT, platform TEXT, status TEXT, remote_id TEXT DEFAULT '',
+  url TEXT DEFAULT '', error TEXT DEFAULT '', created REAL, posted_at REAL DEFAULT 0, retry_at REAL DEFAULT 0,
+  stats TEXT DEFAULT '{}', stats_at REAL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_posts_clip ON posts(clip_id);
 CREATE TABLE IF NOT EXISTS scorer_models (
   version INTEGER PRIMARY KEY AUTOINCREMENT, created REAL, status TEXT, n_labels INTEGER, n_pos INTEGER,
   label_hash TEXT, model TEXT, metrics TEXT, note TEXT DEFAULT ''
@@ -80,6 +86,8 @@ class Store:
         with self._lock:
             ids = [r[0] for r in self._db.execute("SELECT id FROM clips WHERE job_id=?", (jid,))]
             self._db.executemany("DELETE FROM feedback WHERE clip_id=?", [(i,) for i in ids])
+            self._db.executemany("UPDATE posts SET status='cancelled', error='stream deleted' "
+                                 "WHERE clip_id=? AND status='queued'", [(i,) for i in ids])
             self._db.execute("DELETE FROM clips WHERE job_id=?", (jid,))
             self._db.execute("DELETE FROM jobs WHERE id=?", (jid,))
             self._db.commit()
@@ -214,6 +222,39 @@ class Store:
             if version is not None:
                 self._db.execute("UPDATE scorer_models SET status='active' WHERE version=?", (version,))
             self._db.commit()
+
+    # posts (a clip posted to YouTube or Instagram: posting.py) ---------------
+    POST_STATUSES = ("queued", "posting", "posted", "failed", "cancelled")
+
+    def add_post(self, clip_id: str, platform: str) -> int:
+        cur = self._exec("INSERT INTO posts(clip_id,platform,status,created) VALUES(?,?,?,?)",
+                         (clip_id, platform, "queued", time.time()))
+        return int(cur.lastrowid or 0)
+
+    def update_post(self, post_id: int, **kw: Any) -> None:
+        if "stats" in kw:
+            kw["stats"] = json.dumps(kw["stats"])
+        cols = ", ".join(f"{k}=?" for k in kw)
+        self._exec(f"UPDATE posts SET {cols} WHERE id=?", (*kw.values(), post_id))
+
+    def list_posts(self, clip_id: str | None = None, platform: str | None = None,
+                   status: str | None = None) -> list[dict[str, Any]]:
+        where, args = [], []
+        for col, val in (("clip_id", clip_id), ("platform", platform), ("status", status)):
+            if val is not None:
+                where.append(f"{col}=?")
+                args.append(val)
+        rows = self._all("SELECT * FROM posts" + (" WHERE " + " AND ".join(where) if where else "") + " ORDER BY id",
+                         tuple(args))
+        for r in rows:
+            r["stats"] = json.loads(r["stats"] or "{}")
+        return rows
+
+    def get_post(self, post_id: int) -> dict[str, Any] | None:
+        rows = self._all("SELECT * FROM posts WHERE id=?", (post_id,))
+        if rows:
+            rows[0]["stats"] = json.loads(rows[0]["stats"] or "{}")
+        return rows[0] if rows else None
 
     def get_clip(self, clip_id: str) -> dict[str, Any] | None:
         rows = self._all("SELECT * FROM clips WHERE id=?", (clip_id,))

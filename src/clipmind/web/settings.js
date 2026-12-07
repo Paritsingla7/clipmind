@@ -78,6 +78,7 @@ function render() {
   }
   $('#groups').innerHTML = nav;
   $('#form').innerHTML = html || '<div class="empty">No setting matches your search.</div>';
+  for (const [g, draw] of Object.entries(EXTRAS)) { const el = document.querySelector(`#g-${g} .gdesc`); if (el) draw(el); }
   updateBar();
   spy();
 }
@@ -278,6 +279,44 @@ $('#discard').onclick = () => { draft = {}; resets = new Set(); errors = {}; $('
 $('#q').addEventListener('input', render);
 $('#adv').onchange = e => { showAdv = e.target.checked; localStorage.setItem('clipmind.adv', showAdv ? '1' : '0'); render(); };
 window.addEventListener('beforeunload', e => { if (Object.keys(draft).length || resets.size) { e.preventDefault(); e.returnValue = ''; } });
+
+// ---------------------------------------------------------------- live panels under a group's description
+// (things that are not settings: connecting an account)
+const EXTRAS = {posting: drawPosting};
+
+async function drawPosting(after) {
+  const box = document.createElement('div');
+  box.className = 'connect';
+  after.after(box);
+  let st;
+  try { st = await api('/api/posting'); } catch (e) { box.textContent = `Could not read the posting status: ${e.message}`; return; }
+  const yt = st.platforms.youtube;
+  if (yt.connected) {
+    box.innerHTML = `<b>YouTube:</b> connected to <b>${esc(yt.account)}</b>
+      · ${yt.queued} queued, ${yt.posted_24h}/${st.per_day} posted in the last 24 h${yt.failed ? `, ${yt.failed} failed` : ''}
+      ${yt.enabled ? '' : ' · <span class="err">posting is off (turn on "Post to YouTube")</span>'}
+      ${yt.last_error ? `<div class="err">${esc(yt.last_error)}</div>` : ''}
+      <button type="button" id="yt-off">Disconnect</button>`;
+    box.querySelector('#yt-off').onclick = async () => {
+      await post('/api/youtube/disconnect', {}); toast('YouTube disconnected'); box.remove(); drawPosting(after);
+    };
+  } else if (yt.client_set) {
+    box.innerHTML = `<b>YouTube:</b> not connected. <a class="btn" href="/api/youtube/connect">Connect YouTube</a>
+      <span class="hint">Google asks you to pick the channel and allow uploads, then sends you back here.</span>`;
+  } else {
+    box.innerHTML = `<b>YouTube:</b> add your Google client ID and secret below, save, then connect.
+      <a href="https://github.com/Paritsingla7/clipmind#posting-to-youtube" target="_blank" rel="noopener">How to get them (5 minutes, free)</a>`;
+  }
+}
+
+// the Google sign-in comes back here with its result
+{
+  const q = new URLSearchParams(location.search);
+  if (q.get('posting_ok') || q.get('posting_error')) {
+    setTimeout(() => toast(q.get('posting_ok') || q.get('posting_error'), !q.get('posting_ok')), 300);
+    history.replaceState(null, '', location.pathname + location.hash);
+  }
+}
 
 function toast(msg, warn = false) {
   const t = $('#toast'); t.textContent = msg; t.className = warn ? 'warn' : ''; t.hidden = false;

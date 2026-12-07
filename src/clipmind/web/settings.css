@@ -75,3 +75,8 @@ main.settings aside { position:sticky; top:0; height:calc(100vh - 55px); display
 .gdesc a { color:var(--accent); }
 .ctl .unit span { min-width:92px; }
 .adv input { accent-color:var(--accent); }
+.connect { margin: 10px 0 4px; padding: 10px 12px; border: 1px solid var(--line, #333); border-radius: 8px; line-height: 1.7; }
+.connect button, .connect .btn { margin-left: 8px; }
+.connect .btn { display: inline-block; padding: 4px 12px; border-radius: 6px; background: var(--accent, #ffd23f); color: #111; text-decoration: none; font-weight: 600; }
+.connect .hint { display: block; opacity: .7; font-size: .9em; }
+.connect .err { color: #ff6b6b; }

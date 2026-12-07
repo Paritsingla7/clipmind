@@ -64,3 +64,9 @@ header nav a:hover { color:var(--text); }
 header nav a.on { color:var(--text); background:var(--panel); }
 .notice { background:#2a2410; border:1px solid var(--warn); color:var(--warn); padding:8px 12px; border-radius:8px; margin:10px 22px 0; font-size:13px; }
 .notice a { color:var(--warn); }
+.posts { margin-top:8px; display:flex; flex-direction:column; gap:4px; font-size:.9em; }
+.post { color:var(--dim); }
+.post.ok { color:var(--text); }
+.post a { color:var(--accent); }
+.post button { margin-left:6px; padding:2px 10px; }
+.post .err { color:var(--drop); }
