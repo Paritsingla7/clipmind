@@ -8,6 +8,8 @@
   free port when another app has 8765 (and remembers it), and tells you. A port you choose yourself
   (`CLIPMIND_HOST_PORT`) is never swapped: you get a clear message instead. Linux and Mac launcher; the Windows
   launcher is unchanged in this release.
+- **Stop really stops.** `stop.sh` now waits until clipmind has exited (and freed its port) before returning, so
+  starting it again right away works.
 
 ## 0.3.0
 
