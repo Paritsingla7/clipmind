@@ -258,3 +258,26 @@ def test_api_post_flow(tmp_path, monkeypatch):
     # without a client ID, Connect goes back to Settings with the reason
     r = client.get("/api/youtube/connect", follow_redirects=False)
     assert r.status_code == 307 and "posting_error" in r.headers["location"]
+
+
+# ------------------------------------------------------------------ stats
+def test_stats_are_read_back_and_kept_at_fixed_ages(tmp_path):
+    p, store, fake = poster(tmp_path)
+    cid, _ = approved_clip(store, tmp_path)
+    p.queue(cid, "fake")
+    post = p.post_one("fake")
+    day = 86400
+    assert p.refresh_stats(now=post["posted_at"] + 0.5 * day) == 1
+    st = store.get_post(post["id"])["stats"]
+    assert st["views"] == 100 and st["at_day"] == {}
+    fake.stats = lambda ids: {i: {"views": 250, "likes": 9, "comments": 2} for i in ids}
+    p.refresh_stats(now=post["posted_at"] + 1.2 * day)
+    fake.stats = lambda ids: {i: {"views": 900, "likes": 30, "comments": 4} for i in ids}
+    p.refresh_stats(now=post["posted_at"] + 1.6 * day)          # day 1 is already recorded: kept
+    p.refresh_stats(now=post["posted_at"] + 9 * day)            # day 3 window passed while the app was off
+    st = store.get_post(post["id"])["stats"]
+    assert st["at_day"] == {"1": 250, "7": 900} and st["views"] == 900
+    fake.stats = lambda ids: {}
+    p.refresh_stats(now=post["posted_at"] + 10 * day)            # deleted on the platform
+    assert store.get_post(post["id"])["stats"]["missing"] is True
+    assert p.refresh_stats(now=post["posted_at"] + 31 * day) == 0  # only the last 30 days are checked

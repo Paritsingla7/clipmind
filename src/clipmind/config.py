@@ -306,6 +306,8 @@ class PostingSettings(BaseModel):
                        "people.", group="posting", unit="min", ge=0, le=1440)
     category: str = opt("20", "YouTube category", "Category number (20 = Gaming, 24 = Entertainment, 23 = Comedy).",
                         group="posting", advanced=True, pattern=r"^\d{1,3}$")
+    stats_every_h: int = opt(6, "Check stats every", "How often the views, likes and comments of clips posted in "
+                             "the last 30 days are read back.", group="posting", unit="h", ge=1, le=48)
     thumbnail: bool = opt(True, "Set the thumbnail", "Upload the clip's thumbnail too (needs a verified channel; "
                           "skipped quietly if YouTube refuses).", group="posting", advanced=True)
 

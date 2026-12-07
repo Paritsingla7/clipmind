@@ -273,6 +273,12 @@ def posting_status() -> dict:
     return poster.status()
 
 
+@app.post("/api/posting/refresh")
+def posting_refresh() -> dict:
+    """Read the stats of recent posts now, instead of waiting for the next check."""
+    return {"updated": poster.refresh_stats()}
+
+
 @app.post("/api/clips/{cid}/post")
 def post_clip(cid: str, body: PostTo) -> dict:
     try:

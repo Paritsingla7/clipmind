@@ -296,7 +296,11 @@ async function drawPosting(after) {
       · ${yt.queued} queued, ${yt.posted_24h}/${st.per_day} posted in the last 24 h${yt.failed ? `, ${yt.failed} failed` : ''}
       ${yt.enabled ? '' : ' · <span class="err">posting is off (turn on "Post to YouTube")</span>'}
       ${yt.last_error ? `<div class="err">${esc(yt.last_error)}</div>` : ''}
-      <button type="button" id="yt-off">Disconnect</button>`;
+      <button type="button" id="yt-stats">Check stats now</button> <button type="button" id="yt-off">Disconnect</button>`;
+    box.querySelector('#yt-stats').onclick = async () => {
+      try { const r = await post('/api/posting/refresh', {}); toast(`Stats read for ${r.updated} posted clip${r.updated === 1 ? '' : 's'}`); }
+      catch (e) { toast(e.message, true); }
+    };
     box.querySelector('#yt-off').onclick = async () => {
       await post('/api/youtube/disconnect', {}); toast('YouTube disconnected'); box.remove(); drawPosting(after);
     };

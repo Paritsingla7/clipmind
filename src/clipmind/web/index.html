@@ -142,7 +142,7 @@ function posts(c) {
     if (p.status === 'posted') {
       const s = p.stats || {};
       return `<div class="post ok">${esc(name)}: <a href="${esc(p.url)}" target="_blank" rel="noopener">posted</a>
-        ${s.views != null ? ` · ${NUM(s.views)} views · ${NUM(s.likes || 0)} likes · ${NUM(s.comments || 0)} comments` : ''}</div>`;
+        ${s.missing ? ' · <span class="err">no longer public</span>' : s.views != null ? ` · ${NUM(s.views)} views · ${NUM(s.likes || 0)} likes · ${NUM(s.comments || 0)} comments` : ' · stats come in a few hours'}</div>`;
     }
     if (p.status === 'queued') return `<div class="post">${esc(name)}: in the queue${p.error ? ` <span class="err">(${esc(p.error)})</span>` : ''}
       <button onclick="postAct(${p.id},'cancel')">Cancel</button></div>`;

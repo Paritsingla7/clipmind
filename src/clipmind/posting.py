@@ -29,6 +29,8 @@ log = logging.getLogger(__name__)
 TICK_S = 30
 DAY_S = 86400
 ACTIVE = ("queued", "posting", "posted")
+STATS_WINDOW_S = 30 * DAY_S
+AGE_MARKS = (1, 3, 7)  # days: views are also kept at these ages, so clips are compared at the same age
 
 
 class Platform(Protocol):
@@ -148,6 +150,40 @@ class Poster:
         log.info("posted clip %s to %s: %s", post["clip_id"], platform, url)
         return self.store.get_post(post["id"])
 
+    # ---- stats
+    def refresh_stats(self, now: float | None = None) -> int:
+        """Read views, likes and comments of posts from the last 30 days. Returns how many were updated."""
+        now = time.time() if now is None else now
+        self.last_stats = now
+        n = 0
+        for name, p in self.platforms.items():
+            if not p.connected():
+                continue
+            posts = [x for x in self.store.list_posts(platform=name, status="posted")
+                     if x["remote_id"] and now - x["posted_at"] < STATS_WINDOW_S]
+            if not posts:
+                continue
+            try:
+                got = p.stats([x["remote_id"] for x in posts])
+            except PostError as e:
+                log.warning("stats from %s: %s", name, e)
+                self.last_error[name] = f"stats: {e}"
+                continue
+            for x in posts:
+                st = dict(x["stats"])
+                if x["remote_id"] not in got:  # deleted, or made private on the platform
+                    st["missing"] = True
+                else:
+                    st.update(got[x["remote_id"]], missing=False)
+                    age_d = (now - x["posted_at"]) / DAY_S
+                    marks = st.setdefault("at_day", {})
+                    for d in AGE_MARKS:  # first reading at or past each age (later readings don't overwrite it)
+                        if age_d >= d and str(d) not in marks and age_d < d * 1.5 + 0.5:
+                            marks[str(d)] = st["views"]
+                self.store.update_post(x["id"], stats=st, stats_at=now)
+                n += 1
+        return n
+
     # ---- the thread
     def tick(self) -> None:
         for name in list(self.platforms):
@@ -155,6 +191,11 @@ class Poster:
                 self.post_one(name)
             except Exception:
                 log.exception("posting tick failed for %s", name)
+        if time.time() - self.last_stats >= self._settings().posting.stats_every_h * 3600:
+            try:
+                self.refresh_stats()
+            except Exception:
+                log.exception("stats refresh failed")
 
     def recover(self) -> None:
         """A post cut off by a restart goes back to the queue (YouTube may have it already: the user can check)."""
@@ -200,5 +241,5 @@ class Poster:
         for post in self.store.list_posts():
             if post["clip_id"] in clip_ids and post["status"] != "cancelled":
                 out.setdefault(post["clip_id"], []).append(
-                    {k: post[k] for k in ("id", "platform", "status", "url", "error", "posted_at", "stats")})
+                    {k: post[k] for k in ("id", "platform", "status", "url", "error", "posted_at", "stats", "stats_at")})
         return out
